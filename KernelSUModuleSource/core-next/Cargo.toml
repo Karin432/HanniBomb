@@ -1,0 +1,17 @@
+[package]
+name = "hanni-core-next"
+version = "0.4.0"
+edition = "2021"
+license = "MIT"
+description = "HanniCoreX Next: local, read-only adaptive telemetry and policy engine for Android"
+
+[[bin]]
+name = "hanni-core-next"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
