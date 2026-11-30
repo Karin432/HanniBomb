@@ -116,7 +116,7 @@ boot behavior and game detection still require on-device verification.
 
 ## AZenith runtime & responsiveness patch (2026-11-25)
 - A root-side runtime supervisor identity-checks and restarts the module-owned Shell Engine watcher if it exits. It is independent from the Manager task; Android explicit Force stop remains an OS boundary.
-- Manager refreshes authoritative status immediately on Activity resume, WebView load, and after successful feature/profile commands. Normal visible refresh remains a 3-second single-flight check.
+- Manager refreshes authoritative status immediately on Activity resume, WebView load, and after successful feature/profile commands. Normal visible refresh is a 15-second single-flight check; successful actions and Activity resume still refresh immediately.
 - Performance profile transitions avoid the disabled/no-journal HanniMemory pass and skip governor reconciliation writes/conflict scans when all CPU policies already read back the requested governor. Hardware performance still requires on-device validation.
 - See `CHANGELOG_AZENITH_RUNTIME_RESPONSIVENESS_2026-11-25.md` and `AZENITH_RUNTIME_RESPONSIVENESS_VALIDATION_2026-11-25.md`.
 

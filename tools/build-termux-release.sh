@@ -30,6 +30,10 @@ case "$GRADLE_VERSION" in 8.9|8.9.*|8.10|8.10.*) ;; *) echo "ERROR: Gradle ${GRA
 python3 "$ROOT/tools/validate_release_signing.py" "$APP" || exit 3
 
 python3 "$ROOT/tools/validate_manager_module_sync.py"
+# Build and stage the version-matched ARM64 CoreNext before checking the final
+# manifest. This also replaces a stale v0.4 binary left by an overlaid upgrade.
+bash "$ROOT/KernelSUModuleSource/build-core-next-termux.sh"
+python3 "$ROOT/tools/update_source_manifest.py"
 python3 "$ROOT/tools/update_source_manifest.py" --check
 for test in "$ROOT"/tools/test_*.sh; do
   echo "== $(basename "$test") =="

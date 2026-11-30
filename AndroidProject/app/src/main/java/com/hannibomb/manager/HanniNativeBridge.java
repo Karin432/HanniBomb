@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.SystemClock;
 import android.os.PowerManager;
@@ -207,6 +208,29 @@ public final class HanniNativeBridge {
     @JavascriptInterface public void openNotificationSettings() {
         MainActivity activity = activityRef.get();
         if (activity != null) activity.openNotificationSettings();
+    }
+
+    /**
+     * Read the live Android Wi-Fi background-scan throttle state.
+     * The public getter is available on Android 11+ and requires ACCESS_WIFI_STATE.
+     * The companion does not call the system-only setter; root Settings.Global
+     * writes remain best-effort and are accepted only after Android read-back.
+     */
+    @JavascriptInterface public String wifiScanThrottleState() {
+        MainActivity activity = activityRef.get();
+        if (activity == null) return "unknown";
+        if (Build.VERSION.SDK_INT < 30) return "unavailable_api";
+        if (activity.checkSelfPermission(Manifest.permission.ACCESS_WIFI_STATE)
+                != PackageManager.PERMISSION_GRANTED) return "permission_denied";
+        try {
+            WifiManager wifi = (WifiManager) activity.getApplicationContext()
+                    .getSystemService(Context.WIFI_SERVICE);
+            if (wifi == null) return "unknown";
+            return wifi.isScanThrottleEnabled() ? "enabled" : "disabled";
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Unable to read WifiManager scan throttle state", error);
+            return "unknown";
+        }
     }
 
     /** Battery-optimization status is advisory; OEM autostart/force-stop policy remains system-owned. */

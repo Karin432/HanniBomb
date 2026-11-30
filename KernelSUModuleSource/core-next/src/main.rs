@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const VERSION: &str = "hanni-core/0.4.0-next";
+const VERSION: &str = "hanni-core/0.5.0-next";
 const SOCKET_NAME: &str = "core.sock";
 const MAX_REQUEST_BYTES: usize = 4096;
 const MAX_EVENT_VALUE: usize = 200;
@@ -241,7 +241,7 @@ fn serve(state_dir: &Path) -> Result<(), String> {
 
     let mut runtime = CoreRuntime::load(state_dir);
     runtime
-        .refresh_and_persist(false)
+        .refresh_and_persist(true)
         .map_err(|e| format!("initial telemetry failed: {e}"))?;
     eprintln!("{VERSION} started in read-only shadow mode");
 
@@ -490,10 +490,17 @@ impl CoreRuntime {
     }
 
     fn refresh_and_persist(&mut self, sample_tick: bool) -> std::io::Result<()> {
-        let observation = collect_observation(&self.state, sample_tick);
+        // Fast-path transition events: GAME_START/GAME_END/PROFILE_CHANGE only
+        // update the durable event journal. Do not scan thermal zones, read PSI,
+        // or fsync the learning/policy snapshots for every lifecycle event.
+        self.write_event_state()?;
+        if !sample_tick {
+            return Ok(());
+        }
+
+        let observation = collect_observation(&self.state, true);
         let decision = self.ai.observe(&observation);
         self.ai.save(&self.state_dir.join("ai-next.learning"))?;
-        self.write_event_state()?;
         self.write_policy_state(&observation, &decision)?;
         self.write_telemetry(&observation, &decision)
     }
@@ -539,20 +546,20 @@ impl CoreRuntime {
         decision: &Decision,
     ) -> std::io::Result<()> {
         let now = now_unix();
-        let mem_total = read_meminfo_kb("MemTotal").unwrap_or(0);
-        let mem_available = read_meminfo_kb("MemAvailable").unwrap_or(0);
-        let (battery_level, battery_temp_tenths) = read_battery();
-        let (cpu_temp, cpu_sensor, cpu_count, soc_temp, soc_sensor, soc_count) = read_thermal();
-        let uptime =
-            read_trimmed(Path::new("/proc/uptime")).unwrap_or_else(|| "unknown".to_string());
-        let uptime_seconds = uptime.split_whitespace().next().unwrap_or("unknown");
+        // All sensor values below come from the single collection pass. Re-reading
+        // /proc and /sys while serializing telemetry used to double the I/O cost.
+        let mem_total = observation.mem_total_kb.unwrap_or(0);
+        let mem_available = observation.mem_available_kb.unwrap_or(0);
         let uid = fs::metadata(&self.state_dir).map(|m| m.uid()).unwrap_or(0);
         let fields = vec![
             ("CORE_VERSION", VERSION.to_string()),
-            ("CORE_RUNTIME", "event_driven".to_string()),
+            ("CORE_RUNTIME", "event_driven_cached_snapshot".to_string()),
             ("CORE_MODE", "shadow".to_string()),
             ("CORE_STATUS", "running".to_string()),
-            ("CORE_REFRESH_POLICY", "on_request_or_event".to_string()),
+            (
+                "CORE_REFRESH_POLICY",
+                "sample_only_transition_events_are_io_light".to_string(),
+            ),
             ("CORE_PID", std::process::id().to_string()),
             ("CORE_UID", uid.to_string()),
             ("CORE_HEARTBEAT_UNIX", now.to_string()),
@@ -565,32 +572,42 @@ impl CoreRuntime {
             ("MEM_AVAILABLE_KB", mem_available.to_string()),
             (
                 "BATTERY_LEVEL",
-                battery_level
+                observation
+                    .battery_level
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| "unknown".to_string()),
             ),
             (
                 "BATTERY_TEMP_TENTHS",
-                battery_temp_tenths
+                observation
+                    .battery_temp_tenths
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| "unknown".to_string()),
             ),
             (
                 "THERMAL_CPU_TENTHS",
-                cpu_temp
+                observation
+                    .cpu_temp_tenths
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| "unknown".to_string()),
             ),
             (
                 "THERMAL_SOC_TENTHS",
-                soc_temp
+                observation
+                    .soc_temp_tenths
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| "unknown".to_string()),
             ),
-            ("THERMAL_CPU_SENSOR", cpu_sensor),
-            ("THERMAL_SOC_SENSOR", soc_sensor),
-            ("THERMAL_CPU_SENSOR_COUNT", cpu_count.to_string()),
-            ("THERMAL_SOC_SENSOR_COUNT", soc_count.to_string()),
+            ("THERMAL_CPU_SENSOR", observation.cpu_sensor_name.clone()),
+            ("THERMAL_SOC_SENSOR", observation.soc_sensor_name.clone()),
+            (
+                "THERMAL_CPU_SENSOR_COUNT",
+                observation.cpu_sensor_count.to_string(),
+            ),
+            (
+                "THERMAL_SOC_SENSOR_COUNT",
+                observation.soc_sensor_count.to_string(),
+            ),
             (
                 "LOAD_AVG",
                 observation
@@ -598,7 +615,7 @@ impl CoreRuntime {
                     .map(|v| format!("{:.2}", v))
                     .unwrap_or_else(|| "unknown".to_string()),
             ),
-            ("ANDROID_UPTIME", uptime_seconds.to_string()),
+            ("ANDROID_UPTIME", observation.uptime_seconds.clone()),
             ("CORE_EVENT_COUNT", self.state.event_count.to_string()),
             ("CORE_LAST_EVENT", self.state.last_event.clone()),
             ("CORE_LAST_EVENT_VALUE", self.state.last_event_value.clone()),
@@ -625,7 +642,7 @@ impl CoreRuntime {
             ),
             (
                 "CORE_POLICY_ENGINE",
-                "hanni_ai_adaptive_expert_v2".to_string(),
+                "hanni_ai_multisignal_expert_v3".to_string(),
             ),
             ("CORE_AI_STATE", decision.state.clone()),
             ("CORE_AI_READINESS", decision.readiness.clone()),
@@ -654,6 +671,18 @@ impl CoreRuntime {
             (
                 "CORE_AI_MEMORY_PRESSURE_EWMA",
                 format!("{:.2}", decision.memory_pressure_ewma),
+            ),
+            (
+                "CORE_AI_WORKLOAD_SCORE",
+                decision.workload_score.to_string(),
+            ),
+            (
+                "CORE_AI_CPU_PRESSURE_EWMA",
+                format!("{:.2}", decision.cpu_pressure_ewma),
+            ),
+            (
+                "CORE_AI_IO_PRESSURE_EWMA",
+                format!("{:.2}", decision.io_pressure_ewma),
             ),
             (
                 "CORE_AI_BATTERY_TEMP_EWMA_TENTHS",
@@ -691,7 +720,7 @@ impl CoreRuntime {
             ("CORE_DECISION_REASON", decision.reason.clone()),
             (
                 "CORE_POLICY_LIMITATION",
-                "local_statistical_ai_not_llm_or_neural_model".to_string(),
+                "local_multisignal_online_advisor_not_device_control_or_llm".to_string(),
             ),
         ];
         let mut body = String::new();
@@ -707,10 +736,16 @@ impl CoreRuntime {
 
 fn collect_observation(state: &RuntimeState, sample_tick: bool) -> Observation {
     let (battery_percent, battery_temp_c) = read_battery_observation();
-    let (cpu_temp_c, _, _, soc_temp_c, _, _) = read_thermal_observation();
-    let mem_total = read_meminfo_kb("MemTotal");
-    let mem_available = read_meminfo_kb("MemAvailable");
-    let memory_headroom_percent = match (mem_total, mem_available) {
+    let (
+        cpu_temp_c,
+        cpu_sensor_name,
+        cpu_sensor_count,
+        soc_temp_c,
+        soc_sensor_name,
+        soc_sensor_count,
+    ) = read_thermal_observation();
+    let (mem_total_kb, mem_available_kb) = read_meminfo_pair();
+    let memory_headroom_percent = match (mem_total_kb, mem_available_kb) {
         (Some(total), Some(available)) if total > 0 => {
             Some((available as f64 * 100.0 / total as f64).clamp(0.0, 100.0))
         }
@@ -724,6 +759,9 @@ fn collect_observation(state: &RuntimeState, sample_tick: bool) -> Observation {
     let memory_psi_full_avg10 = read_psi_avg10("/proc/pressure/memory", "full");
     let io_psi_full_avg10 = read_psi_avg10("/proc/pressure/io", "full");
     let cpu_psi_some_avg10 = read_psi_avg10("/proc/pressure/cpu", "some");
+    let uptime_seconds = read_trimmed(Path::new("/proc/uptime"))
+        .and_then(|v| v.split_whitespace().next().map(str::to_string))
+        .unwrap_or_else(|| "unknown".to_string());
     Observation {
         battery_percent,
         battery_temp_c,
@@ -738,6 +776,17 @@ fn collect_observation(state: &RuntimeState, sample_tick: bool) -> Observation {
         thermal_guard_active: state.thermal_guard == "hot",
         sample_tick,
         now_unix: now_unix(),
+        mem_total_kb,
+        mem_available_kb,
+        battery_level: battery_percent.map(|v| v.round() as i64),
+        battery_temp_tenths: battery_temp_c.map(|v| (v * 10.0).round() as i64),
+        cpu_temp_tenths: cpu_temp_c.map(|v| (v * 10.0).round() as i64),
+        soc_temp_tenths: soc_temp_c.map(|v| (v * 10.0).round() as i64),
+        cpu_sensor_name,
+        soc_sensor_name,
+        cpu_sensor_count,
+        soc_sensor_count,
+        uptime_seconds,
     }
 }
 
@@ -750,14 +799,6 @@ fn read_battery_observation() -> (Option<f64>, Option<f64>) {
         .filter(|v| (-500..=1500).contains(v))
         .map(|v| v as f64 / 10.0);
     (capacity, temp)
-}
-
-fn read_battery() -> (Option<i64>, Option<i64>) {
-    let (capacity, temp) = read_battery_observation();
-    (
-        capacity.map(|v| v.round() as i64),
-        temp.map(|v| (v * 10.0).round() as i64),
-    )
 }
 
 fn read_thermal_observation() -> (Option<f64>, String, usize, Option<f64>, String, usize) {
@@ -809,46 +850,46 @@ fn read_thermal_observation() -> (Option<f64>, String, usize, Option<f64>, Strin
             }
         }
     }
-    let cpu_value = cpu.as_ref().map(|(v, _)| (*v * 10.0).round() as i64);
-    let soc_value = soc.as_ref().map(|(v, _)| (*v * 10.0).round() as i64);
+    let cpu_value = cpu.as_ref().map(|(v, _)| *v);
+    let soc_value = soc.as_ref().map(|(v, _)| *v);
     (
-        cpu_value.map(|v| v as f64 / 10.0),
+        cpu_value,
         cpu.map(|(_, kind)| clean_field(&kind))
             .unwrap_or_else(|| "unknown".to_string()),
         cpu_count,
-        soc_value.map(|v| v as f64 / 10.0),
+        soc_value,
         soc.map(|(_, kind)| clean_field(&kind))
             .unwrap_or_else(|| "unknown".to_string()),
         soc_count,
     )
 }
 
-fn read_thermal() -> (Option<i64>, String, usize, Option<i64>, String, usize) {
-    let (cpu, cpu_name, cpu_count, soc, soc_name, soc_count) = read_thermal_observation();
-    (
-        cpu.map(|v| (v * 10.0).round() as i64),
-        cpu_name,
-        cpu_count,
-        soc.map(|v| (v * 10.0).round() as i64),
-        soc_name,
-        soc_count,
-    )
-}
-
-fn read_meminfo_kb(key: &str) -> Option<i64> {
-    let content = fs::read_to_string("/proc/meminfo").ok()?;
+fn read_meminfo_pair() -> (Option<i64>, Option<i64>) {
+    let content = match fs::read_to_string("/proc/meminfo") {
+        Ok(value) => value,
+        Err(_) => return (None, None),
+    };
+    let mut total = None;
+    let mut available = None;
     for line in content.lines() {
-        let prefix = format!("{key}:");
-        if let Some(rest) = line.strip_prefix(prefix.as_str()) {
-            return rest
+        if let Some(rest) = line.strip_prefix("MemTotal:") {
+            total = rest
                 .split_whitespace()
-                .next()?
-                .parse::<i64>()
-                .ok()
+                .next()
+                .and_then(|v| v.parse::<i64>().ok())
+                .filter(|v| *v > 0);
+        } else if let Some(rest) = line.strip_prefix("MemAvailable:") {
+            available = rest
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse::<i64>().ok())
                 .filter(|v| *v >= 0);
         }
+        if total.is_some() && available.is_some() {
+            break;
+        }
     }
-    None
+    (total, available)
 }
 
 fn read_loadavg() -> Option<f64> {

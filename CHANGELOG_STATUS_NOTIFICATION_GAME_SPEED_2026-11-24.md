@@ -6,7 +6,7 @@
 - KernelSU Module API `versionCode=205` (coordinated Manager/RootBridge/module contract update).
 
 ## Status freshness
-- Manager status refreshes automatically every 3 seconds while the app is visible.
+- Manager status refreshes automatically every 15 seconds while visible; successful actions and Activity resume still refresh immediately.
 - Automatic refresh pauses while an action is pending, a TCP apply operation is active, or the user is editing an input/select/textarea.
 - Existing single-flight status handling and post-action refresh remain in place.
 

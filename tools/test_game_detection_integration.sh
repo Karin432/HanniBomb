@@ -55,6 +55,35 @@ hanni_is_game_package com.mobile.legends "" || { echo "FAIL: Android CATEGORY_GA
 ! hanni_is_game_package com.example.social "" || { echo "FAIL: non-game Android category was incorrectly accepted"; exit 1; }
 echo "PASS: universal detection accepts CATEGORY_GAME and rejects a non-game category"
 
+# CATEGORY_UNDEFINED is not a 24-hour rejection: the GameManager fallback may
+# positively identify a game, while an unsupported response is cached briefly.
+cat > "$TMP/bin-game-manager" <<'GM'
+#!/bin/sh
+printf '%s\n' "$*" >> "$HB_GAME_MANAGER_LOG"
+case "$*" in
+  'game list-modes com.example.undefinedgame')
+    echo 'Current mode: standard, available game modes: [standard, performance]'
+    ;;
+  'game list-modes com.example.unsupported')
+    echo 'Current mode: unsupported, available game modes: []'
+    ;;
+  *) echo 'unknown command'; exit 1 ;;
+esac
+GM
+chmod 700 "$TMP/bin-game-manager"
+export HB_GAME_MANAGER_CMD="$TMP/bin-game-manager" HB_GAME_MANAGER_LOG="$TMP/game-manager.log"
+printf '%s\n' 'Package [com.example.undefinedgame]' '  category=-1' > "$TMP/packages/com.example.undefinedgame.txt"
+printf '%s\n' 'Package [com.example.unsupported]' '  category=UNDEFINED' > "$TMP/packages/com.example.unsupported.txt"
+hanni_is_game_package com.example.undefinedgame "" || { echo 'FAIL: CATEGORY_UNDEFINED game did not fall through to GameManager'; exit 1; }
+[ "$(sed -n '1p' "$TMP/data/game_category_cache/com.example.undefinedgame.state")" = game ] || { echo 'FAIL: GameManager positive result was not cached'; exit 1; }
+! hanni_is_game_package com.example.unsupported "" || { echo 'FAIL: unsupported GameManager response was promoted to a game'; exit 1; }
+first_calls=$(wc -l < "$HB_GAME_MANAGER_LOG" | tr -d ' ')
+! hanni_is_game_package com.example.unsupported "" || { echo 'FAIL: cached unknown GameManager response became a game'; exit 1; }
+second_calls=$(wc -l < "$HB_GAME_MANAGER_LOG" | tr -d ' ')
+[ "$first_calls" = "$second_calls" ] || { echo 'FAIL: 60-second unknown cache did not suppress repeated GameManager calls'; exit 1; }
+[ "$(sed -n '1p' "$TMP/data/game_category_cache/com.example.unsupported.state")" = unknown ] || { echo 'FAIL: unsupported GameManager result not cached as unknown'; exit 1; }
+echo 'PASS: CATEGORY_UNDEFINED uses validated GameManager fallback; unsupported results are short-cached as unknown'
+
 printf '%s\n' 'MODE=hybrid' 'PROFILE=balanced' 'ENABLE_NOTIFICATIONS=0' > "$CONFIG"
 hanni_write_game_active_state com.dts.freefiremax
 printf '%s\n' 'hybrid' 'balanced' '1' > "$GAME_OVERRIDE"
@@ -71,7 +100,7 @@ echo "PASS: fresh current-boot Game Auto snapshot makes status/profile selector 
 
 hanni_write_game_active_state com.dts.freefiremax
 hanni_game_active_state_is_fresh || { echo "FAIL: fresh watcher game state was not accepted"; exit 1; }
-hanni_mark_game_user_hold || { echo "FAIL: explicit in-game user selection hold was not written"; exit 1; }
-hanni_game_user_hold_matches com.dts.freefiremax || { echo "FAIL: same-session user profile hold did not match"; exit 1; }
-! hanni_game_user_hold_matches com.mobile.legends || { echo "FAIL: user profile hold leaked to another game"; exit 1; }
-echo "PASS: Game Auto honors manual user profile choice only for the current game/session"
+[ "$(hanni_game_profile_target)" = performance ] || { echo "FAIL: detected game target is not mandatory Performance"; exit 1; }
+grep -q 'game_target_profile=$(hanni_game_profile_target)' "$ROOT/KernelSUModuleSource/watcher.sh" || { echo "FAIL: watcher bypasses global mandatory Performance policy"; exit 1; }
+! grep -q 'hanni_game_user_hold\|hanni_game_app_profile' "$ROOT/KernelSUModuleSource/watcher.sh" || { echo "FAIL: legacy per-game override remains in watcher"; exit 1; }
+echo "PASS: every detected game uses mandatory Performance without per-game profile overrides"

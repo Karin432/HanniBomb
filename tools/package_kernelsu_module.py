@@ -208,6 +208,7 @@ def main() -> int:
     parser.add_argument("--output", required=True, help="Output integrated module ZIP path")
     parser.add_argument("--apk", required=True, help="Signed release Manager APK (not debug APK)")
     parser.add_argument("--apksigner", required=True, help="Android apksigner executable")
+    parser.add_argument("--core-next", help="Validated ARM64 CoreNext 0.5.0 binary (defaults to module/bin/hanni-core-next)")
     args = parser.parse_args()
     output = Path(args.output).expanduser()
     apk_input = Path(args.apk).expanduser()
@@ -219,6 +220,15 @@ def main() -> int:
         raise SystemExit(f"ERROR: release APK cannot be resolved: {exc}") from exc
     output.parent.mkdir(parents=True, exist_ok=True)
     inspect_apk(apk, args.apksigner)
+    core_next_candidate = Path(args.core_next).expanduser() if args.core_next else (MODULE / "bin/hanni-core-next")
+    if core_next_candidate.is_symlink():
+        raise SystemExit("ERROR: CoreNext binary path must not be a symlink")
+    try:
+        core_next_input = core_next_candidate.resolve(strict=True)
+    except OSError as exc:
+        raise SystemExit(f"ERROR: CoreNext 0.5.0 binary is missing: {exc}") from exc
+    if not core_next_input.is_file():
+        raise SystemExit("ERROR: CoreNext binary must be a regular file")
 
     files: list[Path] = []
     missing_runtime = [rel for rel in RUNTIME_FILES if not (MODULE / rel).is_file()]
@@ -239,12 +249,19 @@ def main() -> int:
         if optional.is_file():
             files.append(optional)
 
-    files = sorted(set(files))
+    # Replace the checked-in CoreNext path with the freshly built binary when
+    # supplied by CI/Termux. Its ZIP destination remains bin/hanni-core-next.
+    bundled_next = MODULE / "bin/hanni-core-next"
+    files = [path for path in files if path != bundled_next]
+    files.append(core_next_input)
+    files = sorted(set(files), key=lambda item: (item != core_next_input, str(item)))
     for path in files:
         if not path.is_file() or path.is_symlink():
             raise SystemExit(f"ERROR: runtime member must be a regular non-symlink file: {path}")
-    for binary in (MODULE / "bin/hanni-core", MODULE / "bin/hanni-core-next"):
-        require_arm64_elf(binary)
+    require_arm64_elf(MODULE / "bin/hanni-core")
+    require_arm64_elf(core_next_input)
+    if b"hanni-core/0.5.0-next" not in core_next_input.read_bytes():
+        raise SystemExit("ERROR: stale or mismatched CoreNext binary; expected embedded version marker hanni-core/0.5.0-next. Rebuild CoreNext before packaging.")
 
     app_gradle = (ROOT / "AndroidProject/app/build.gradle").read_text()
     module_prop = (MODULE / "module.prop").read_text()
@@ -269,7 +286,7 @@ def main() -> int:
     sidecar = f"{apk_hash}  HanniBombManager.apk\n".encode("ascii")
     archive_members: list[tuple[str, bytes, int]] = []
     for path in files:
-        rel = path.relative_to(MODULE).as_posix()
+        rel = "bin/hanni-core-next" if path == core_next_input else path.relative_to(MODULE).as_posix()
         archive_members.append((rel, path.read_bytes(), package_mode(path, rel)))
     archive_members.extend([
         ("companion/HanniBombManager.apk", apk_bytes, stat.S_IFREG | 0o644),

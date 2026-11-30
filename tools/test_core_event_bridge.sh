@@ -40,14 +40,10 @@ after=$(wc -l < "$HANNIBOMB_CORE_TEST_LOG" | tr -d ' ')
 [ "$before" = "$after" ] || { echo "FAIL: invalid/disabled event reached the Core binary"; exit 1; }
 
 # A Core outage must not alter normal foreground game-detection cadence.
-# Game Auto intentionally has a dedicated, faster 3-second detection tick.
-! grep -q 'nap=2' "$ROOT/KernelSUModuleSource/watcher.sh" || {
-  echo "FAIL: watcher still contains fixed 2-second Core polling"; exit 1;
-}
-grep -q 'nap=3' "$ROOT/KernelSUModuleSource/watcher.sh" &&
-  grep -q 'nap=3' "$ROOT/KernelSUModuleSource/watcher.sh" &&
-  grep -q 'nap=5' "$ROOT/KernelSUModuleSource/watcher.sh" &&
-  grep -q 'nap=30' "$ROOT/KernelSUModuleSource/watcher.sh" || {
-    echo "FAIL: 3-second Game Auto cadence or conservative fallback cadence is missing"; exit 1;
+# Game Auto intentionally has a dedicated 2-second detection tick.
+[ "$(grep -c 'nap=2' "$ROOT/KernelSUModuleSource/watcher.sh")" -ge 2 ] &&
+  grep -q 'nap=30' "$ROOT/KernelSUModuleSource/watcher.sh" &&
+  grep -q 'workload_elapsed.*-ge 2' "$ROOT/KernelSUModuleSource/watcher.sh" || {
+    echo "FAIL: 2-second Game Auto/Balance+ cadence or conservative fallback cadence is missing"; exit 1;
   }
-echo "PASS: Core event bridge validates and forwards supported events; Core retry uses normal non-Game-Auto cadence while Game Auto uses a bounded 3-second check"
+echo "PASS: Core event bridge validates and forwards supported events; Core retry uses normal non-Game-Auto cadence while Game Auto and Balance+ use bounded 2-second checks"

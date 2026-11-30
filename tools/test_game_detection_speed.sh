@@ -85,9 +85,13 @@ python3 - "$ROOT" <<'PY'
 from pathlib import Path
 import sys
 s=(Path(sys.argv[1])/'KernelSUModuleSource/watcher.sh').read_text()
-assert 'nap=3' in s and '10-second idle game discovery' not in s
+assert 'nap=2' in s and not __import__('re').search(r'nap=3(?:\D|$)', s)
 fn=s.split('foreground_package_candidates() {',1)[1].split('\n}',1)[0]
 assert 'if [ -n \"$_fg_activity\" ]' in fn and 'if [ -n \"$_fg_windows\" ]' in fn
 assert 'dumpsys activity top' in fn and 'hanni_extract_top_activity_package' in fn and '_fg_activity_game' not in fn
-print('PASS: Game Auto watcher uses a bounded three-second cadence with conditional dumpsys fallback')
+assert 'last_tcp_watch' in s and '-ge 30' in s
+assert 'gpu_retry_stamp' in s and '-ge 60' in s
+assert 'workload_elapsed' in s and '-ge 2' in s and 'nap=2' in s
+assert 'last_network_probe' in s and '-ge 15' in s
+print('PASS: 2-second Game Auto and Balance+ workload cadence; GPU/TCP/network maintenance is independently rate-limited')
 PY

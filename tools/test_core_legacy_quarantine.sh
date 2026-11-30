@@ -9,7 +9,7 @@ sup=(root/'KernelSUModuleSource/core-supervisor.sh').read_text()
 common=(root/'KernelSUModuleSource/common.sh').read_text()
 # CoreNext is the default and selected runtime.
 assert 'BIN="$NEXT_BIN"' in sup and 'CORE_SELECTED=next' in sup
-assert 'EXPECTED_VERSION="hanni-core/0.4.0-next"' in sup
+assert 'EXPECTED_VERSION="hanni-core/0.5.0-next"' in sup
 # No legacy executable command invocation; path identity checks are still permitted.
 assert not re.search(r'"\$LEGACY_BIN"\s+--request|"\$LEGACY_BIN"\s+--version', sup)
 assert '[ -f "$LEGACY_BIN" ] && chmod' not in sup

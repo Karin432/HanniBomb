@@ -36,13 +36,12 @@ DNS_PENDING="$DATA_DIR/private_dns_pending"
 DNS_AUDIT_STATE="$DATA_DIR/dns_audit_state"
 ACTIVE_STATE="$DATA_DIR/active_state"
 WORKLOAD_ADAPTIVE_STATE="$DATA_DIR/workload_adaptive.state"
+WORKLOAD_CPU_SAMPLE_STATE="$DATA_DIR/workload_cpu_sample.state"
 GAME_OVERRIDE="$DATA_DIR/game_override"
 GAME_ACTIVE_STATE="$DATA_DIR/game_active.state"
 GAME_DETECTION_STATE="$DATA_DIR/game_detection.state"
 GAME_USER_HOLD_STATE="$DATA_DIR/game_user_hold.state"
 GAME_PROFILE_RETRY_STATE="$DATA_DIR/game_profile_retry.state"
-GAME_APP_PROFILES="$DATA_DIR/game_app_profiles.tsv"
-GAME_APP_PROFILES="$DATA_DIR/game_app_profiles.tsv"
 RECOMMENDED_SETTINGS_MARKER="$DATA_DIR/recommended_settings_v1.applied"
 HANNI_GO_GAME_MODE_STATE="$DATA_DIR/hanni_go_game_mode.state"
 GAME_NETWORK_OVERRIDE="$DATA_DIR/game_network_override"
@@ -223,7 +222,7 @@ load_config() {
   ENABLE_MEMORY_CONTROLLER=0 MEMORY_PROFILE=auto ENABLE_MEMORY_WHITELIST=0
   ENABLE_DSCP=0 DSCP_PORT=27015 DSCP_VALUE=46 DSCP_PROTOCOL=udp
   ENABLE_TC_SHAPING=0 TC_INTERFACE= TC_RATE=10
-  GOVERNOR_BALANCED=schedutil GOVERNOR_PERFORMANCE=performance GOVERNOR_BATTERY=conservative ENABLE_GPU_ADAPTIVE=0
+  GOVERNOR_BALANCED=schedutil GOVERNOR_PERFORMANCE=schedutil GOVERNOR_WORKLOAD_BOOST=performance GOVERNOR_BATTERY=conservative ENABLE_GPU_ADAPTIVE=1
   _hcfg_balance_governor_seen=0
   ENABLE_WIFI_SCAN_THROTTLE=0 ENABLE_TOUCH_RUNTIME_ON=0 ENABLE_HANNI_REFRESH_UNLOCK=0 ENABLE_NETWORK_TWEAKS=1 ENABLE_NETWORK_AUTO_PROFILE=0 NETWORK_PRESET=balanced NETWORK_CUSTOM_CC=auto NETWORK_CUSTOM_BUFFER=2097152 NETWORK_PING_TARGET=one.one.one.one NETWORK_IP_FAMILY=dual ENABLE_CONFLICT_PROTECTION=1 LANGUAGE=id COLOR_SCALE=1.2 LOG_MAX_LINES=300
   while IFS='=' read -r key value; do
@@ -274,6 +273,7 @@ load_config() {
         esac ;;
       GOVERNOR_BALANCED) case "$value" in ''|*[!A-Za-z0-9_.-]*) ;; *) [ ${#value} -le 64 ] && GOVERNOR_BALANCED=$value && _hcfg_balance_governor_seen=1 ;; esac ;;
       GOVERNOR_PERFORMANCE) case "$value" in ''|*[!A-Za-z0-9_.-]*) ;; *) [ ${#value} -le 64 ] && GOVERNOR_PERFORMANCE=$value ;; esac ;;
+      GOVERNOR_WORKLOAD_BOOST) case "$value" in ''|*[!A-Za-z0-9_.-]*) ;; *) [ ${#value} -le 64 ] && GOVERNOR_WORKLOAD_BOOST=$value ;; esac ;;
       GOVERNOR_BATTERY) case "$value" in ''|*[!A-Za-z0-9_.-]*) ;; *) [ ${#value} -le 64 ] && GOVERNOR_BATTERY=$value ;; esac ;;
       ENABLE_GPU_ADAPTIVE) case "$value" in 0|1) ENABLE_GPU_ADAPTIVE=$value ;; esac ;;
       ENABLE_WIFI_SCAN_THROTTLE) case "$value" in 0|1) ENABLE_WIFI_SCAN_THROTTLE=$value ;; esac ;;
@@ -299,17 +299,13 @@ load_config() {
 # precedence; otherwise use Android ApplicationInfo CATEGORY_GAME metadata.
 # Dumpsys is only queried on cache misses, then cached for one day.
 hanni_is_game_package() {
-  # Explicit package allowlist always wins. Automatic detection is conservative:
-  # only CATEGORY_GAME or a valid, non-empty GameManager mode list is positive evidence.
+  # Explicit allowlist wins. Android CATEGORY_GAME is positive evidence;
+  # CATEGORY_UNDEFINED (-1) is inconclusive and must fall through to GameManager.
   _hgp_pkg=${1:-}
   _hgp_manual=${2:-${GAME_PACKAGES:-}}
   [ -n "$_hgp_pkg" ] || return 1
-  case "$_hgp_pkg" in
-    *[!A-Za-z0-9.]*|*..*|.*|*.) return 1 ;;
-    *.*) ;;
-    *) return 1 ;;
-  esac
-  case ",$_hgp_manual," in *,"$_hgp_pkg",*) return 0 ;; esac
+  case "$_hgp_pkg" in *[!A-Za-z0-9.]*|*..*|.*|*.) return 1 ;; *.*) ;; *) return 1 ;; esac
+  case ",$_hgp_manual," in *,"$_hgp_pkg,"*) return 0 ;; esac
   [ "${GAME_AUTO_DETECT_ALL:-1}" = 1 ] || return 1
 
   _hgp_dir="$DATA_DIR/game_category_cache"
@@ -317,16 +313,11 @@ hanni_is_game_package() {
   _hgp_now=$(date +%s 2>/dev/null)
   _hgp_now_valid=1
   case "$_hgp_now" in ''|*[!0-9]*) _hgp_now=0; _hgp_now_valid=0 ;; esac
-
   if [ "$_hgp_now_valid" = 1 ] && [ -r "$_hgp_file" ]; then
     _hgp_result=$(sed -n '1p' "$_hgp_file" 2>/dev/null)
     _hgp_stamp=$(sed -n '2p' "$_hgp_file" 2>/dev/null)
     case "$_hgp_stamp" in ''|*[!0-9]*) _hgp_stamp=0 ;; esac
-    case "$_hgp_result" in
-      game|not_game) _hgp_ttl=86400 ;;
-      unknown) _hgp_ttl=300 ;;
-      *) _hgp_ttl=0 ;;
-    esac
+    case "$_hgp_result" in game|not_game) _hgp_ttl=86400 ;; unknown) _hgp_ttl=60 ;; *) _hgp_ttl=0 ;; esac
     if [ "$_hgp_ttl" -gt 0 ] && [ "$_hgp_now" -ge "$_hgp_stamp" ] 2>/dev/null &&
        [ $((_hgp_now - _hgp_stamp)) -lt "$_hgp_ttl" ] 2>/dev/null; then
       [ "$_hgp_result" = game ] && return 0
@@ -340,8 +331,8 @@ hanni_is_game_package() {
   elif command -v dumpsys >/dev/null 2>&1; then
     _hgp_dump=$(dumpsys package "$_hgp_pkg" 2>/dev/null)
   fi
-
   mkdir -p "$_hgp_dir" 2>/dev/null || :
+  _hgp_category_unknown=1
   if [ -n "$_hgp_dump" ]; then
     if printf '%s\n' "$_hgp_dump" | grep -Eiq '(^|[^A-Za-z0-9_])category[=:][[:space:]]*(0|GAME|CATEGORY_GAME)([^A-Za-z0-9_]|$)'; then
       if [ "$_hgp_now_valid" = 1 ]; then
@@ -350,8 +341,9 @@ hanni_is_game_package() {
       fi
       return 0
     fi
-    # Android ApplicationInfo categories other than GAME (0) are negative evidence.
-    if printf '%s\n' "$_hgp_dump" | grep -Eiq '(^|[^A-Za-z0-9_])category[=:][[:space:]]*(-1|[1-9][0-9]*|SOCIAL|PRODUCTIVITY|AUDIO|VIDEO|IMAGE|NEWS|MAPS|ACCESSIBILITY|UNDEFINED)([^A-Za-z0-9_]|$)'; then
+    if printf '%s\n' "$_hgp_dump" | grep -Eiq '(^|[^A-Za-z0-9_])category[=:][[:space:]]*(-1|UNDEFINED)([^A-Za-z0-9_]|$)'; then
+      _hgp_category_unknown=1
+    elif printf '%s\n' "$_hgp_dump" | grep -Eiq '(^|[^A-Za-z0-9_])category[=:][[:space:]]*([1-9][0-9]*|SOCIAL|PRODUCTIVITY|AUDIO|VIDEO|IMAGE|NEWS|MAPS|ACCESSIBILITY)([^A-Za-z0-9_]|$)'; then
       if [ "$_hgp_now_valid" = 1 ]; then
         _hgp_tmp="$_hgp_file.tmp.$$"
         if (umask 077; printf 'not_game\n%s\n' "$_hgp_now" > "$_hgp_tmp") 2>/dev/null && chmod 600 "$_hgp_tmp" 2>/dev/null && mv -f "$_hgp_tmp" "$_hgp_file" 2>/dev/null; then :; else rm -f "$_hgp_tmp"; fi
@@ -360,7 +352,8 @@ hanni_is_game_package() {
     fi
   fi
 
-  # GameManager is a fallback, not a loose '['-presence test.
+  # GameManager fallback is required for UNDEFINED package categories and is
+  # accepted only when its complete mode response validates strictly.
   _hgp_modes=$(hanni_go_game_modes "$_hgp_pkg" 2>/dev/null || :)
   if [ -n "$_hgp_modes" ] && hanni_go_game_mode_parse "$_hgp_modes" >/dev/null 2>&1; then
     if [ "$_hgp_now_valid" = 1 ]; then
@@ -373,9 +366,7 @@ hanni_is_game_package() {
   _hgp_cache_value=
   if printf '%s\n' "$_hgp_modes" | grep -Eiq 'not of game type|must specify game category'; then
     _hgp_cache_value=not_game
-  elif printf '%s\n' "$_hgp_modes" | grep -Eiq 'current mode:[[:space:]]*unsupported,[[:space:]]*available game modes:[[:space:]]*\[[[:space:]]*\]|available game modes:[[:space:]]*\[[[:space:]]*\]'; then
-    # Unsupported/empty is inconclusive for Android category, so fail closed
-    # for auto-profile but retry after a short cache interval (5 minutes).
+  elif [ "$_hgp_category_unknown" = 1 ] || printf '%s\n' "$_hgp_modes" | grep -Eiq 'current mode:[[:space:]]*unsupported,[[:space:]]*available game modes:[[:space:]]*\[[[:space:]]*\]|available game modes:[[:space:]]*\[[[:space:]]*\]'; then
     _hgp_cache_value=unknown
   fi
   if [ -n "$_hgp_cache_value" ] && [ "$_hgp_now_valid" = 1 ]; then
@@ -516,39 +507,15 @@ hanni_game_active_state_is_fresh() {
 # Preserve a deliberate profile tap made while a game is open. Without this
 # session hold, watcher.sh would remove GAME_OVERRIDE for the user command and
 # immediately recreate it on the next poll, forcing Performance again.
-hanni_mark_game_user_hold() {
-  hanni_game_active_state_is_fresh || return 1
-  _hgmuh_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
-  _hgmuh_now=$(date +%s 2>/dev/null)
-  case "$_hgmuh_now" in ''|*[!0-9]*) return 1 ;; esac
-  _hgmuh_tmp="$GAME_USER_HOLD_STATE.tmp.$$"
-  if (umask 077; printf '%s\n%s\n%s\n' "$HANNI_GAME_ACTIVE_PACKAGE" "$_hgmuh_boot" "$_hgmuh_now" > "$_hgmuh_tmp") 2>/dev/null &&
-     chmod 600 "$_hgmuh_tmp" 2>/dev/null && mv -f "$_hgmuh_tmp" "$GAME_USER_HOLD_STATE" 2>/dev/null; then
-    return 0
-  fi
-  rm -f "$_hgmuh_tmp" 2>/dev/null || :
-  return 1
-}
-
-hanni_game_user_hold_matches() {
-  _hgmhm_pkg=${1:-}
-  [ -r "$GAME_USER_HOLD_STATE" ] || return 1
-  _hgmhm_saved_pkg=$(sed -n '1p' "$GAME_USER_HOLD_STATE" 2>/dev/null)
-  _hgmhm_saved_boot=$(sed -n '2p' "$GAME_USER_HOLD_STATE" 2>/dev/null)
-  _hgmhm_current_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
-  [ "$_hgmhm_saved_pkg" = "$_hgmhm_pkg" ] && [ -n "$_hgmhm_pkg" ] &&
-    [ "$_hgmhm_saved_boot" = "$_hgmhm_current_boot" ] && hanni_game_active_state_is_fresh &&
-    [ "$HANNI_GAME_ACTIVE_PACKAGE" = "$_hgmhm_pkg" ]
-}
-
+# Legacy game-user-hold functions are intentionally retired; Game Auto is mandatory Performance.
 hanni_game_detection_status() {
   echo "GAME_AUTO_DETECT_ALL=$GAME_AUTO_DETECT_ALL"
   echo "GAME_MANUAL_PACKAGES=${GAME_PACKAGES:-none}"
   echo 'GAME_DETECTION_BACKEND=short_and_full_activity_component_parser_plus_Android_CATEGORY_GAME_and_manual_fallback'
   echo 'GAME_DETECTION_COMPONENT_FORMATS=package/.Activity,package/package.Activity'
-  echo 'GAME_DETECTION_CACHE_TTL_SECONDS=86400'
-  echo 'GAME_DETECTION_IDLE_INTERVAL_SECONDS=10'
-  echo 'GAME_DETECTION_ACTIVE_INTERVAL_SECONDS=5'
+  echo 'GAME_DETECTION_CACHE_TTL_SECONDS=86400_positive_or_non_game_60_unknown'
+  echo 'GAME_DETECTION_IDLE_INTERVAL_SECONDS=2'
+  echo 'GAME_DETECTION_ACTIVE_INTERVAL_SECONDS=2'
 }
 
 # Diagnostic only. Hanni reports each policy's current min/max/hardware max;
@@ -833,7 +800,7 @@ notify_config_transition() {
       _hbc_label="Network Auto Profile"; _hbc_tag=hannibomb-network; _hbc_title="HanniBomb · Network" ;;
     ENABLE_AUTO_CACHE_CLEAN)
       _hbc_label="Auto Cache Cleaner"; _hbc_tag=hannibomb-cache; _hbc_title="HanniBomb · Cache" ;;
-    ENABLE_GOVERNOR_CONTROL|GOVERNOR_BALANCED|GOVERNOR_PERFORMANCE|GOVERNOR_BATTERY)
+    ENABLE_GOVERNOR_CONTROL|GOVERNOR_BALANCED|GOVERNOR_PERFORMANCE|GOVERNOR_WORKLOAD_BOOST|GOVERNOR_BATTERY)
       _hbc_label="CPU Governor configuration"; _hbc_tag=hannibomb-state; _hbc_title="HanniBomb · Performance" ;;
     ENABLE_KAMIGO_FPSGO)
       _hbc_label="HanniGO legacy FPSGO"; _hbc_tag=hannibomb-state; _hbc_title="HanniBomb · HanniGO" ;;
@@ -908,9 +875,9 @@ notify_config_pair_transition() {
         notify_feature_transition "TCP tuning dinonaktifkan/dipulihkan; preset tersimpan=$_hbcp_new1." hannibomb-network "HanniBomb · Network dipulihkan"
       fi
       ;;
-    GOVERNOR_BALANCED:GOVERNOR_PERFORMANCE)
+    GOVERNOR_BALANCED:GOVERNOR_WORKLOAD_BOOST)
       [ "$_hbcp_old1:$_hbcp_old2" != "$_hbcp_new1:$_hbcp_new2" ] || return 0
-      notify_feature_transition "Pasangan governor adaptif diperbarui: Balance+=$_hbcp_new1, Adaptive Performance=$_hbcp_new2. Penerapan tetap menunggu pemeriksaan policy CPU dan Safety Guard." hannibomb-state "HanniBomb · CPU Policy"
+      notify_feature_transition "Pasangan governor adaptif diperbarui: Balance+=$_hbcp_new1, Workload Boost=$_hbcp_new2. Governor Performance game/manual tetap terpisah. Penerapan menunggu pemeriksaan policy CPU dan Safety Guard." hannibomb-state "HanniBomb · CPU Policy"
       ;;
     CACHE_AUTO_MIN_FREE_GB:CACHE_AUTO_TARGET_FREE_GB)
       [ "$_hbcp_old1:$_hbcp_old2" != "$_hbcp_new1:$_hbcp_new2" ] || return 0
@@ -938,7 +905,7 @@ hanni_apply_recommended_settings_once() {
     BEGIN {
       order="MODE PROFILE AI_ADAPTIVE ENABLE_BOOT_GUARD ENABLE_GOVERNOR_CONTROL ENABLE_GPU_ADAPTIVE ENABLE_AUTO_CACHE_CLEAN ENABLE_MEMORY_CONTROLLER ENABLE_MEMORY_WHITELIST ENABLE_GAME_AUTO_PROFILE GAME_AUTO_DETECT_ALL ENABLE_HANNI_GO_ANDROID_MODE ENABLE_WIFI_SCAN_THROTTLE ENABLE_TOUCH_RUNTIME_ON ENABLE_HANNI_REFRESH_UNLOCK ENABLE_HANNI_AI_CORE ENABLE_UNIFIED_CORE UNIFIED_CORE_MODE ENABLE_KAMIGO_FPSGO ENABLE_NOTIFICATIONS ENABLE_NETWORK_TWEAKS ENABLE_NETWORK_AUTO_PROFILE NETWORK_PRESET ENABLE_CONFLICT_PROTECTION ENABLE_DSCP ENABLE_TC_SHAPING"
       rec["MODE"]="hybrid"; rec["PROFILE"]="balanced"; rec["AI_ADAPTIVE"]="1"
-      rec["ENABLE_BOOT_GUARD"]="1"; rec["ENABLE_GOVERNOR_CONTROL"]="1"; rec["ENABLE_GPU_ADAPTIVE"]="0"
+      rec["ENABLE_BOOT_GUARD"]="1"; rec["ENABLE_GOVERNOR_CONTROL"]="1"; rec["ENABLE_GPU_ADAPTIVE"]="1"
       rec["ENABLE_AUTO_CACHE_CLEAN"]="0"; rec["ENABLE_MEMORY_CONTROLLER"]="0"; rec["ENABLE_MEMORY_WHITELIST"]="0"
       rec["ENABLE_GAME_AUTO_PROFILE"]="1"; rec["GAME_AUTO_DETECT_ALL"]="1"; rec["ENABLE_HANNI_GO_ANDROID_MODE"]="1"
       rec["ENABLE_WIFI_SCAN_THROTTLE"]="0"; rec["ENABLE_TOUCH_RUNTIME_ON"]="0"; rec["ENABLE_HANNI_REFRESH_UNLOCK"]="0"
@@ -979,7 +946,35 @@ hanni_apply_recommended_settings_once() {
   chmod 600 "$RECOMMENDED_SETTINGS_MARKER.tmp.$$" 2>/dev/null || return 1
   mv -f "$RECOMMENDED_SETTINGS_MARKER.tmp.$$" "$RECOMMENDED_SETTINGS_MARKER" 2>/dev/null || return 1
   log "conservative recommended daily settings applied once; backup=$_hars_backup; custom GAME_PACKAGES retained"
-  notify_event_async "Rekomendasi aman harian diterapkan sekali: Hybrid Balance+, Game Auto, notifikasi ON, Conflict Protection ON; kontrol CPU/GPU/memori/touch dan traffic shaping berisiko tetap OFF. Cadangan konfigurasi lama tersimpan." hannibomb-state "HanniBomb · Rekomendasi" >/dev/null 2>&1 || :
+  notify_event_async "Rekomendasi harian diterapkan sekali: Hybrid Balance+, Game Auto, GPU devfreq adaptif yang capability/thermal/conflict-gated, notifikasi ON, Conflict Protection ON; Memory Controller/whitelist dan traffic shaping tetap OFF. Cadangan konfigurasi lama tersimpan." hannibomb-state "HanniBomb · Rekomendasi" >/dev/null 2>&1 || :
+  return 0
+}
+
+# Sustained Performance migration: keep schedutil as the persisted baseline for
+# normal/long sessions. Game Auto may separately request the common performance
+# governor only after all-policy capability checks; Android/OEM thermal control
+# remains authoritative and Hanni never writes CPU frequency limits.
+hanni_migrate_sustained_performance_governor() {
+  _hpsg_marker="$DATA_DIR/performance_governor_schedutil_v1"
+  [ -f "$_hpsg_marker" ] && return 0
+  load_config
+  if [ "$GOVERNOR_PERFORMANCE" != performance ]; then
+    printf 'preserved:%s\n' "$GOVERNOR_PERFORMANCE" > "$_hpsg_marker.tmp.$$" 2>/dev/null || return 1
+    chmod 600 "$_hpsg_marker.tmp.$$" 2>/dev/null && mv -f "$_hpsg_marker.tmp.$$" "$_hpsg_marker" 2>/dev/null || { rm -f "$_hpsg_marker.tmp.$$"; return 1; }
+    return 0
+  fi
+  if ! hanni_profile_governor_option_supported schedutil; then
+    log "sustained Performance governor migration deferred: schedutil is not verified on every CPU policy"
+    return 0
+  fi
+  _hpsg_backup="$CONFIG.pre-performance-schedutil-v1.bak"
+  if [ ! -e "$_hpsg_backup" ]; then
+    cp -p "$CONFIG" "$_hpsg_backup" 2>/dev/null || { log "sustained Performance migration skipped: config backup failed"; return 1; }
+  fi
+  set_config GOVERNOR_PERFORMANCE schedutil || { log "sustained Performance governor migration failed; original setting retained"; return 1; }
+  printf 'migrated:schedutil\n' > "$_hpsg_marker.tmp.$$" 2>/dev/null || return 1
+  chmod 600 "$_hpsg_marker.tmp.$$" 2>/dev/null && mv -f "$_hpsg_marker.tmp.$$" "$_hpsg_marker" 2>/dev/null || { rm -f "$_hpsg_marker.tmp.$$"; return 1; }
+  log "schedutil retained as sustained governor baseline; Game Auto performance governor remains separately capability-gated; no frequency limits or thermal bypass were added"
   return 0
 }
 
@@ -1060,7 +1055,7 @@ set_config() {
     AI_BATTERY_TEMP_RELEASE) case "$cfg_value" in 390|400|410|420|430|440) ;; *) return 1 ;; esac ;;
     AI_THERMAL_RELEASE_LIMIT) case "$cfg_value" in 0|1|2|3) ;; *) return 1 ;; esac ;;
     AI_THERMAL_STATUS_LIMIT) case "$cfg_value" in 3|4|5|6) ;; *) return 1 ;; esac ;;
-    GOVERNOR_BALANCED|GOVERNOR_PERFORMANCE|GOVERNOR_BATTERY)
+    GOVERNOR_BALANCED|GOVERNOR_PERFORMANCE|GOVERNOR_WORKLOAD_BOOST|GOVERNOR_BATTERY)
       case "$cfg_value" in ''|*[!A-Za-z0-9_.-]*) return 1 ;; esac
       [ ${#cfg_value} -le 64 ] || return 1 ;;
     *) echo "Rejected unknown configuration key: $cfg_key"; return 1 ;;
@@ -1142,7 +1137,7 @@ set_config_pair() {
       case "$pair_value1" in balanced|game|streaming|download|custom) ;; *) return 1 ;; esac
       case "$pair_value2" in 0|1) ;; *) return 1 ;; esac
       ;;
-    GOVERNOR_BALANCED:GOVERNOR_PERFORMANCE)
+    GOVERNOR_BALANCED:GOVERNOR_WORKLOAD_BOOST)
       hanni_governor_token_safe "$pair_value1" || return 1
       hanni_governor_token_safe "$pair_value2" || return 1
       case "$pair_value1" in performance|powersave) return 1 ;; esac
@@ -2087,29 +2082,31 @@ hanni_workload_performance_governor_options() {
 
 hanni_workload_governor_capable() {
   [ "${ENABLE_GOVERNOR_CONTROL:-0}" = 1 ] || return 1
-  [ -n "${GOVERNOR_PERFORMANCE:-}" ] || return 1
+  [ -n "${GOVERNOR_WORKLOAD_BOOST:-}" ] || return 1
   _hwa_base_governor=${GOVERNOR_BALANCED:-}
   [ -n "$_hwa_base_governor" ] || return 1
-  [ "$_hwa_base_governor" != "$GOVERNOR_PERFORMANCE" ] || return 1
+  [ "$_hwa_base_governor" != "$GOVERNOR_WORKLOAD_BOOST" ] || return 1
   hanni_governor_token_safe "$_hwa_base_governor" || return 1
-  hanni_governor_token_safe "$GOVERNOR_PERFORMANCE" || return 1
+  hanni_governor_token_safe "$GOVERNOR_WORKLOAD_BOOST" || return 1
   case "$_hwa_base_governor" in performance|powersave) return 1 ;; esac
-  [ "$GOVERNOR_PERFORMANCE" != powersave ] || return 1
+  [ "$GOVERNOR_WORKLOAD_BOOST" != powersave ] || return 1
   hanni_workload_governor_option_supported "$_hwa_base_governor" || return 1
-  hanni_workload_governor_option_supported "$GOVERNOR_PERFORMANCE"
+  hanni_workload_governor_option_supported "$GOVERNOR_WORKLOAD_BOOST"
 }
 
 hanni_workload_state_write() {
   _hwa_mode=$1 _hwa_high=$2 _hwa_low=$3 _hwa_last=$4 _hwa_boot=$5 _hwa_reason=$6
   _hwa_cpu=${7:-unknown} _hwa_load=${8:-unknown} _hwa_mem=${9:-unknown} _hwa_io=${10:-unknown} _hwa_headroom=${11:-unknown}
+  _hwa_source=${12:-unknown}
+  case "$_hwa_source" in psi|proc_fallback|unknown) ;; *) _hwa_source=unknown ;; esac
   case "$_hwa_mode" in normal|boost) ;; *) return 1 ;; esac
   case "$_hwa_high:$_hwa_low:$_hwa_last" in *[!0-9:]*) return 1 ;; esac
   case "$_hwa_boot" in ''|*[!A-Fa-f0-9-]*) _hwa_boot=unknown ;; esac
   case "$_hwa_reason" in ''|*[!A-Za-z0-9_.-]*) _hwa_reason=unknown ;; esac
   _hwa_tmp="$WORKLOAD_ADAPTIVE_STATE.tmp.$$"
   if ! {
-    printf 'VERSION=1\nMODE=%s\nHIGH_COUNT=%s\nLOW_COUNT=%s\nLAST_SAMPLE_UNIX=%s\nBOOT_ID=%s\nREASON=%s\nCPU_PSI_SOME_AVG10=%s\nLOAD_PER_CPU=%s\nMEMORY_PSI_FULL_AVG10=%s\nIO_PSI_FULL_AVG10=%s\nMEMORY_HEADROOM_PERCENT=%s\n' \
-      "$_hwa_mode" "$_hwa_high" "$_hwa_low" "$_hwa_last" "$_hwa_boot" "$_hwa_reason" "$_hwa_cpu" "$_hwa_load" "$_hwa_mem" "$_hwa_io" "$_hwa_headroom"
+    printf 'VERSION=1\nMODE=%s\nHIGH_COUNT=%s\nLOW_COUNT=%s\nLAST_SAMPLE_UNIX=%s\nBOOT_ID=%s\nREASON=%s\nSOURCE=%s\nCPU_PSI_SOME_AVG10=%s\nLOAD_PER_CPU=%s\nMEMORY_PSI_FULL_AVG10=%s\nIO_PSI_FULL_AVG10=%s\nMEMORY_HEADROOM_PERCENT=%s\n' \
+      "$_hwa_mode" "$_hwa_high" "$_hwa_low" "$_hwa_last" "$_hwa_boot" "$_hwa_reason" "$_hwa_source" "$_hwa_cpu" "$_hwa_load" "$_hwa_mem" "$_hwa_io" "$_hwa_headroom"
   } > "$_hwa_tmp" || ! chmod 600 "$_hwa_tmp" 2>/dev/null || ! mv -f "$_hwa_tmp" "$WORKLOAD_ADAPTIVE_STATE" 2>/dev/null; then
     rm -f "$_hwa_tmp" 2>/dev/null || :
     return 1
@@ -2127,7 +2124,11 @@ hanni_workload_adaptive_reset() {
   _hwa_now=$(date +%s 2>/dev/null)
   if [ "${HANNIBOMB_TEST_MODE:-0}" = 1 ] && [ -n "${HB_NOW_UNIX:-}" ]; then _hwa_now=$HB_NOW_UNIX; fi
   case "$_hwa_now" in ''|*[!0-9]*) _hwa_now=0 ;; esac
-  hanni_workload_state_write normal 0 0 "$_hwa_now" "$_hwa_boot" "$_hwa_reason" unknown unknown unknown unknown unknown
+  hanni_workload_state_write normal 0 0 "$_hwa_now" "$_hwa_boot" "$_hwa_reason" unknown unknown unknown unknown unknown || return 1
+  # Do not calculate a post-game/after-safety CPU delta across an unrelated
+  # interval. The next sample seeds a fresh baseline before it can authorize boost.
+  rm -f "$WORKLOAD_CPU_SAMPLE_STATE" "$WORKLOAD_CPU_SAMPLE_STATE.tmp.$$" 2>/dev/null || return 1
+  return 0
 }
 
 # When a game enters foreground, give Android/OEM PowerHAL a clean handoff.
@@ -2176,14 +2177,18 @@ hanni_workload_adaptive_tick() {
   # 10 seconds; on low/mid-tier devices that sampling overhead could compete
   # with the foreground workload it was trying to observe.
   _hwa_state_file=$WORKLOAD_ADAPTIVE_STATE
+  _hwa_sample_file=$WORKLOAD_CPU_SAMPLE_STATE
+  [ -f "$_hwa_state_file" ] || : > "$_hwa_state_file"
+  [ -f "$_hwa_sample_file" ] || : > "$_hwa_sample_file"
   _hwa_snapshot=$(awk \
-    -v state="$_hwa_state_file" -v pcpu="$_hwa_proc/pressure/cpu" \
-    -v pmem="$_hwa_proc/pressure/memory" -v pio="$_hwa_proc/pressure/io" \
+    -v state="$_hwa_state_file" -v sample="$_hwa_sample_file" -v bootid="$_hwa_boot" \
+    -v pcpu="$_hwa_proc/pressure/cpu" -v pmem="$_hwa_proc/pressure/memory" -v pio="$_hwa_proc/pressure/io" \
     -v loadfile="$_hwa_proc/loadavg" -v statfile="$_hwa_proc/stat" \
     -v meminfo="$_hwa_proc/meminfo" '
-      function read_avg10( i, value) {
-        for (i=2; i<=NF; i++) if ($i ~ /^avg10=/) {
-          value=$i; sub(/^avg10=/,"",value); return value
+      function read_avg10_line(text, fields, count, i) {
+        count=split(text,fields,/ +/)
+        for (i=2; i<=count; i++) if (fields[i] ~ /^avg10=/) {
+          sub(/^avg10=/,"",fields[i]); return fields[i]
         }
         return "unknown"
       }
@@ -2196,17 +2201,36 @@ hanni_workload_adaptive_tick() {
         else if (key=="LAST_SAMPLE_UNIX") last=value
         next
       }
-      FILENAME==pcpu { if ($1=="some") cpu=read_avg10(); next }
-      FILENAME==pmem { if ($1=="full") mem=read_avg10(); next }
-      FILENAME==pio { if ($1=="full") io=read_avg10(); next }
+      FILENAME==sample {
+        eq=index($0,"="); key=substr($0,1,eq-1); value=substr($0,eq+1)
+        if (key=="BOOT_ID") previous_boot=value
+        else if (key=="TOTAL") previous_total=value+0
+        else if (key=="IDLE") previous_idle=value+0
+        else if (key=="IOWAIT") previous_iowait=value+0
+        next
+      }
       FILENAME==loadfile { if (load1=="") load1=$1; next }
-      FILENAME==statfile { if ($1 ~ /^cpu[0-9]+$/) cpu_count++; next }
+      FILENAME==statfile {
+        if ($1=="cpu") {
+          cpu_total=0
+          for (i=2; i<=9 && i<=NF; i++) cpu_total += $i
+          cpu_idle=$5+0; cpu_iowait=$6+0
+        }
+        if ($1 ~ /^cpu[0-9]+$/) cpu_count++
+        next
+      }
       FILENAME==meminfo {
         if ($1=="MemTotal:") total=$2
         else if ($1=="MemAvailable:") available=$2
         next
       }
       END {
+        while ((getline pressure_line < pcpu)>0) { n=split(pressure_line,pressure_fields,/ +/); if (pressure_fields[1]=="some") cpu=read_avg10_line(pressure_line) }
+        close(pcpu)
+        while ((getline pressure_line < pmem)>0) { n=split(pressure_line,pressure_fields,/ +/); if (pressure_fields[1]=="full") mem=read_avg10_line(pressure_line) }
+        close(pmem)
+        while ((getline pressure_line < pio)>0) { n=split(pressure_line,pressure_fields,/ +/); if (pressure_fields[1]=="full") io=read_avg10_line(pressure_line) }
+        close(pio)
         if (mode!="normal" && mode!="boost") mode="normal"
         if (saved_boot !~ /^[A-Fa-f0-9-]+$/) saved_boot="unknown"
         if (high !~ /^[0-9]+$/) high=0; if (high>2) high=2
@@ -2221,14 +2245,34 @@ hanni_workload_adaptive_tick() {
         headroom="unknown"
         if (total ~ /^[0-9]+$/ && available ~ /^[0-9]+$/ && total>0 && available<=total)
           headroom=sprintf("%.1f",(available*100)/total)
-        valid=(cpu!="unknown" && mem!="unknown" && io!="unknown" && load!="unknown" && headroom!="unknown") ? 1 : 0
-        printf "%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%d\n", mode, saved_boot, high, low, last, cpu, load, mem, io, headroom, valid
+        cpu_busy="unknown"; cpu_iowait_pct="unknown"
+        if (previous_boot==bootid && cpu_total>previous_total && cpu_idle>=previous_idle && cpu_iowait>=previous_iowait) {
+          delta=cpu_total-previous_total
+          idle_delta=cpu_idle-previous_idle
+          wait_delta=cpu_iowait-previous_iowait
+          if (delta>0 && idle_delta+wait_delta<=delta) {
+            cpu_busy=sprintf("%.1f",((delta-idle_delta-wait_delta)*100)/delta)
+            cpu_iowait_pct=sprintf("%.1f",(wait_delta*100)/delta)
+          }
+        }
+        psi_valid=(cpu!="unknown" && mem!="unknown" && io!="unknown" && load!="unknown" && headroom!="unknown") ? 1 : 0
+        proc_valid=(cpu_busy!="unknown" && cpu_iowait_pct!="unknown" && load!="unknown" && headroom!="unknown") ? 1 : 0
+        valid=(psi_valid || proc_valid) ? 1 : 0
+        source=(psi_valid ? "psi" : (proc_valid ? "proc_fallback" : "unknown"))
+        printf "%s\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%.0f\t%.0f\t%.0f\n", mode, saved_boot, high, low, last, cpu, load, mem, io, headroom, valid, source, cpu_busy, cpu_total, cpu_idle, cpu_iowait
       }
-    ' "$WORKLOAD_ADAPTIVE_STATE" "$_hwa_proc/pressure/cpu" "$_hwa_proc/pressure/memory" \
-      "$_hwa_proc/pressure/io" "$_hwa_proc/loadavg" "$_hwa_proc/stat" "$_hwa_proc/meminfo" 2>/dev/null)
+    ' "$WORKLOAD_ADAPTIVE_STATE" "$WORKLOAD_CPU_SAMPLE_STATE" "$_hwa_proc/loadavg" "$_hwa_proc/stat" "$_hwa_proc/meminfo" 2>/dev/null)
   _hwa_old_ifs=$IFS; IFS=$(printf '\t'); set -- $_hwa_snapshot; IFS=$_hwa_old_ifs
   _hwa_old_mode=${1:-normal}; _hwa_old_boot=${2:-unknown}; _hwa_high=${3:-0}; _hwa_low=${4:-0}; _hwa_last=${5:-0}
   _hwa_cpu=${6:-unknown}; _hwa_load=${7:-unknown}; _hwa_mem=${8:-unknown}; _hwa_io=${9:-unknown}; _hwa_headroom=${10:-unknown}; _hwa_valid=${11:-0}
+  _hwa_source=${12:-unknown}; _hwa_cpu_busy=${13:-unknown}; _hwa_cpu_total=${14:-0}; _hwa_cpu_idle=${15:-0}; _hwa_cpu_iowait=${16:-0}
+  case "$_hwa_cpu_total:$_hwa_cpu_idle:$_hwa_cpu_iowait" in *[!0-9:]*) _hwa_cpu_total=0 _hwa_cpu_idle=0 _hwa_cpu_iowait=0 ;; esac
+  if [ "$_hwa_cpu_total" -gt 0 ] 2>/dev/null; then
+    _hwa_sample_tmp="$WORKLOAD_CPU_SAMPLE_STATE.tmp.$$"
+    if ! printf 'BOOT_ID=%s\nTOTAL=%s\nIDLE=%s\nIOWAIT=%s\n' "$_hwa_boot" "$_hwa_cpu_total" "$_hwa_cpu_idle" "$_hwa_cpu_iowait" > "$_hwa_sample_tmp" || ! chmod 600 "$_hwa_sample_tmp" 2>/dev/null || ! mv -f "$_hwa_sample_tmp" "$WORKLOAD_CPU_SAMPLE_STATE" 2>/dev/null; then
+      rm -f "$_hwa_sample_tmp"; log "Balance+ CPU sample journal could not be committed; fallback boost will remain disabled"
+    fi
+  fi
   case "$_hwa_old_boot" in ''|*[!A-Fa-f0-9-]*) _hwa_old_boot=unknown ;; esac
   case "$_hwa_high" in ''|*[!0-9]*) _hwa_high=0 ;; esac
   case "$_hwa_low" in ''|*[!0-9]*) _hwa_low=0 ;; esac
@@ -2238,21 +2282,31 @@ hanni_workload_adaptive_tick() {
   if [ "$_hwa_old_boot" != "$_hwa_boot" ] || [ "$_hwa_now" -lt "$_hwa_last" ] 2>/dev/null; then
     _hwa_old_mode=normal _hwa_high=0 _hwa_low=0 _hwa_last=0
   fi
-  # PSI avg10 is a rolling signal. Five-second samples improve reaction time
-  # while retaining the existing sensor window and pressure veto checks.
-  if [ "$_hwa_last" -gt 0 ] && [ $((_hwa_now - _hwa_last)) -lt 5 ] 2>/dev/null; then return 0; fi
+  # PSI avg10 is preferred when available. Older vendor kernels may omit PSI;
+  # those kernels use aggregate /proc/stat busy/iowait deltas plus load and
+  # MemAvailable. The fallback is more conservative and never guesses I/O safety.
+  if [ "$_hwa_last" -gt 0 ] && [ $((_hwa_now - _hwa_last)) -lt 2 ] 2>/dev/null; then return 0; fi
   if [ "$_hwa_valid" != 1 ]; then
     # Unknown telemetry cannot authorize boost. Drop an old boost immediately.
-    hanni_workload_state_write normal 0 0 "$_hwa_now" "$_hwa_boot" insufficient_telemetry "$_hwa_cpu" "$_hwa_load" "$_hwa_mem" "$_hwa_io" "$_hwa_headroom"
+    hanni_workload_state_write normal 0 0 "$_hwa_now" "$_hwa_boot" insufficient_telemetry "$_hwa_cpu" "$_hwa_load" "$_hwa_mem" "$_hwa_io" "$_hwa_headroom" "$_hwa_source"
     return 0
   fi
 
-  _hwa_class=$(awk -v c="$_hwa_cpu" -v l="$_hwa_load" -v m="$_hwa_mem" -v i="$_hwa_io" -v h="$_hwa_headroom" 'BEGIN {
-    if (m>=1.0 || i>=1.0 || h<15.0) print "veto"
-    else if (c>=12.0 && l>=0.85 && m<=0.5 && i<=0.5 && h>=15.0) print "cpu"
-    else if (c<=4.0 && l<=0.55 && m<=0.5 && i<=0.5 && h>=15.0) print "recovered"
-    else print "moderate"
-  }')
+  if [ "$_hwa_source" = psi ]; then
+    _hwa_class=$(awk -v c="$_hwa_cpu" -v l="$_hwa_load" -v m="$_hwa_mem" -v i="$_hwa_io" -v h="$_hwa_headroom" 'BEGIN {
+      if (m>=1.0 || i>=1.0 || h<20.0) print "veto"
+      else if (c>=8.0 && l>=0.70 && m<=0.5 && i<=0.5 && h>=20.0) print "cpu"
+      else if (c<=4.0 && l<=0.55 && m<=0.5 && i<=0.5 && h>=20.0) print "recovered"
+      else print "moderate"
+    }')
+  else
+    _hwa_class=$(awk -v l="$_hwa_load" -v b="$_hwa_cpu_busy" -v w="$_hwa_cpu_iowait" -v h="$_hwa_headroom" 'BEGIN {
+      if (h<25.0 || w>=20.0) print "veto"
+      else if (l>=0.70 && b>=55.0 && w<=10.0 && h>=25.0) print "cpu"
+      else if (l<=0.55 && b<=40.0 && w<=10.0 && h>=25.0) print "recovered"
+      else print "moderate"
+    }')
+  fi
   _hwa_mode=$_hwa_old_mode _hwa_reason=holding_hysteresis
   case "$_hwa_class" in
     veto)
@@ -2276,13 +2330,14 @@ hanni_workload_adaptive_tick() {
       if [ "$_hwa_low" -ge 2 ]; then _hwa_mode=normal _hwa_reason=cpu_contention_released; fi
       ;;
   esac
-  hanni_workload_state_write "$_hwa_mode" "$_hwa_high" "$_hwa_low" "$_hwa_now" "$_hwa_boot" "$_hwa_reason" "$_hwa_cpu" "$_hwa_load" "$_hwa_mem" "$_hwa_io" "$_hwa_headroom"
+  hanni_workload_state_write "$_hwa_mode" "$_hwa_high" "$_hwa_low" "$_hwa_now" "$_hwa_boot" "$_hwa_reason" "$_hwa_cpu" "$_hwa_load" "$_hwa_mem" "$_hwa_io" "$_hwa_headroom" "$_hwa_source"
 }
 
 hanni_workload_adaptive_status() {
   _hwa_snapshot=$(awk -F= '
     $1=="MODE" {mode=substr($0,index($0,"=")+1)}
     $1=="REASON" {reason=substr($0,index($0,"=")+1)}
+    $1=="SOURCE" {source=substr($0,index($0,"=")+1)}
     $1=="CPU_PSI_SOME_AVG10" {cpu=substr($0,index($0,"=")+1)}
     $1=="LOAD_PER_CPU" {load=substr($0,index($0,"=")+1)}
     $1=="MEMORY_PSI_FULL_AVG10" {mem=substr($0,index($0,"=")+1)}
@@ -2292,28 +2347,30 @@ hanni_workload_adaptive_status() {
     END {
       if (mode!="normal" && mode!="boost") mode="standby"
       if (reason !~ /^[A-Za-z0-9_.-]+$/) reason="not_sampled"
+      if (source!="psi" && source!="proc_fallback" && source!="unknown") source="unknown"
       if (cpu !~ /^[0-9]+([.][0-9]+)?$/) cpu="unknown"
       if (load !~ /^[0-9]+([.][0-9]+)?$/) load="unknown"
       if (mem !~ /^[0-9]+([.][0-9]+)?$/) mem="unknown"
       if (io !~ /^[0-9]+([.][0-9]+)?$/) io="unknown"
       if (headroom !~ /^[0-9]+([.][0-9]+)?$/) headroom="unknown"
       if (last !~ /^[0-9]+$/) last="unknown"
-      printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", mode, reason, cpu, load, mem, io, headroom, last
+      printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", mode, reason, source, cpu, load, mem, io, headroom, last
     }
   ' "$WORKLOAD_ADAPTIVE_STATE" 2>/dev/null)
   _hwa_old_ifs=$IFS; IFS=$(printf '\t'); set -- $_hwa_snapshot; IFS=$_hwa_old_ifs
-  _hwa_mode=${1:-standby}; _hwa_reason=${2:-not_sampled}; _hwa_cpu=${3:-unknown}; _hwa_load=${4:-unknown}
-  _hwa_mem=${5:-unknown}; _hwa_io=${6:-unknown}; _hwa_headroom=${7:-unknown}; _hwa_last=${8:-unknown}
+  _hwa_mode=${1:-standby}; _hwa_reason=${2:-not_sampled}; _hwa_source=${3:-unknown}; _hwa_cpu=${4:-unknown}; _hwa_load=${5:-unknown}
+  _hwa_mem=${6:-unknown}; _hwa_io=${7:-unknown}; _hwa_headroom=${8:-unknown}; _hwa_last=${9:-unknown}
   if hanni_workload_governor_capable; then _hwa_backend=ready_existing_governor_journal; else _hwa_backend=unavailable_or_not_opted_in; fi
   _hwa_options=$(hanni_workload_governor_options)
   _hwa_perf_options=$(hanni_workload_performance_governor_options)
   echo "HANNI_WORKLOAD_GOVERNOR_BALANCED=${GOVERNOR_BALANCED:-unknown}"
   echo "HANNI_WORKLOAD_GOVERNOR_MULTITASKING=${GOVERNOR_BALANCED:-unknown}" # compatibility alias; same Balance+ governor
-  echo "HANNI_WORKLOAD_GOVERNOR_PERFORMANCE=${GOVERNOR_PERFORMANCE:-unknown}"
+  echo "HANNI_WORKLOAD_GOVERNOR_PERFORMANCE=${GOVERNOR_WORKLOAD_BOOST:-unknown}"
   echo "HANNI_WORKLOAD_GOVERNOR_OPTIONS=${_hwa_options:-none}"
   echo "HANNI_WORKLOAD_GOVERNOR_PERFORMANCE_OPTIONS=${_hwa_perf_options:-none}"
   echo "HANNI_WORKLOAD_ADAPTIVE_STATE=$_hwa_mode"
   echo "HANNI_WORKLOAD_ADAPTIVE_REASON=$_hwa_reason"
+  echo "HANNI_WORKLOAD_SOURCE=$_hwa_source"
   echo "HANNI_WORKLOAD_GOVERNOR_BACKEND=$_hwa_backend"
   echo "HANNI_WORKLOAD_CPU_PSI_SOME_AVG10=${_hwa_cpu:-unknown}"
   echo "HANNI_WORKLOAD_LOAD_PER_CPU=${_hwa_load:-unknown}"
@@ -2808,59 +2865,84 @@ wifi_throttle_status() {
   case "$value" in 1) echo enabled ;; 0) echo disabled ;; *) echo unknown_or_unexposed ;; esac
 }
 
+# WifiManager.isScanThrottleEnabled() is the authoritative Android read path (API 30+).
+# The module only gets that readback from the Manager; Settings.Global is a legacy best-effort writer.
+# WifiManager.setScanThrottleEnabled() is @SystemApi and requires NETWORK_SETTINGS, so never claim
+# that a write worked solely because Settings.Global accepted a value.
 apply_wifi_scan_throttle() {
+  _wfst_android=${1:-unknown}
   hanni_module_shutdown_requested && { echo "Wi-Fi apply cancelled: module disable/remove marker detected"; return 2; }
   load_config
   if [ "$ENABLE_WIFI_SCAN_THROTTLE" != 1 ]; then
-    [ -f "$WIFI_BACKUP" ] || return 0
+    [ -f "$WIFI_BACKUP" ] || { echo 'WIFI_APPLY_STATUS=preference_off_no_hanni_owned_change'; return 0; }
     echo "Wi-Fi scan throttling is OFF; restoring only a value HanniBomb previously changed."
-    restore_wifi_scan_throttle
-    return $?
+    restore_wifi_scan_throttle || { echo 'WIFI_APPLY_STATUS=restore_pending'; return 0; }
+    return 0
   fi
   if ! domain_conflict_guard wifi "Wi-Fi scan throttle"; then
     echo "WIFI_APPLY_STATUS=blocked_conflict"
     echo "Wi-Fi scan throttle remains enabled in preference; this operation is deferred only."
-    return 3
+    return 0
   fi
+  # Android's own state wins over a hidden/obsolete Settings.Global mirror.
+  case "$_wfst_android" in
+    enabled) echo 'WIFI_APPLY_STATUS=already_enabled_android'; echo 'Android WifiManager reports scan throttling already ON; Hanni did not change or claim ownership of the Android value.'; return 0 ;;
+    disabled) ;;
+    *) _wfst_android=unknown ;;
+  esac
   current=$(settings get global wifi_scan_throttle_enabled 2>/dev/null)
   case "$current" in
-    1) echo "Wi-Fi scan throttling already enabled; no write needed."; return 0 ;;
+    1)
+      if [ "$_wfst_android" = disabled ]; then
+        echo 'WIFI_APPLY_STATUS=runtime_mismatch_pending'
+        echo 'Legacy Settings.Global is ON but WifiManager still reports OFF; no Android runtime change is claimed.'
+      else
+        echo 'WIFI_APPLY_STATUS=legacy_value_enabled_unverified'
+        echo 'Legacy setting is ON; verify Android WifiManager before treating runtime throttling as active.'
+      fi
+      return 0 ;;
     0)
+      if [ "$_wfst_android" = unknown ]; then
+        echo 'WIFI_APPLY_STATUS=unverified_android_state'
+        echo 'Android WifiManager state was not supplied; refusing to take ownership of an unverified value.'
+        return 0
+      fi
       if [ ! -e "$WIFI_BACKUP" ]; then
-        wifi_tmp="$WIFI_BACKUP.tmp"
-        if ! printf '0\n' > "$wifi_tmp" 2>/dev/null || ! mv "$wifi_tmp" "$WIFI_BACKUP" 2>/dev/null; then
+        wifi_tmp="$WIFI_BACKUP.tmp.$$"
+        if ! printf '0\n' > "$wifi_tmp" 2>/dev/null || ! chmod 600 "$wifi_tmp" 2>/dev/null || ! mv "$wifi_tmp" "$WIFI_BACKUP" 2>/dev/null; then
           rm -f "$wifi_tmp"
-          echo "Unable to persist Wi-Fi recovery state; setting was not changed."
-          return 1
+          echo 'WIFI_APPLY_STATUS=recovery_journal_failed'
+          echo 'Unable to persist the original Wi-Fi value; no setting was changed.'
+          return 0
         fi
       fi
-      if [ ! -f "$WIFI_BACKUP" ] || [ ! -r "$WIFI_BACKUP" ]; then
-        echo "Wi-Fi recovery path is not a readable regular file; setting was not changed."
-        return 1
-      fi
       wifi_original=$(cat "$WIFI_BACKUP" 2>/dev/null)
-      case "$wifi_original" in 0|1) ;; *) echo "Wi-Fi recovery value invalid; setting was not changed."; return 1 ;; esac
+      case "$wifi_original" in 0|1) ;; *) echo 'WIFI_APPLY_STATUS=invalid_recovery_journal'; echo 'Invalid Wi-Fi recovery value; preserving it.'; return 0 ;; esac
       if [ "$current" != "$wifi_original" ]; then
-        echo "Current Wi-Fi value differs from saved original and HanniBomb's applied value; preserving the external state."
-        return 1
+        echo 'WIFI_APPLY_STATUS=external_owner_change'
+        echo 'Current Wi-Fi value differs from Hanni baseline; preserving external state.'
+        return 0
       fi
-      hanni_module_shutdown_requested && { echo "Wi-Fi apply cancelled before setting write"; return 2; }
+      hanni_module_shutdown_requested && { echo 'WIFI_APPLY_STATUS=cancelled'; return 2; }
       if settings put global wifi_scan_throttle_enabled 1 >/dev/null 2>&1; then
         after=$(settings get global wifi_scan_throttle_enabled 2>/dev/null)
         if [ "$after" = 1 ]; then
-          log "enabled Android Wi-Fi scan throttling; previous=$current"
-          notify_feature_transition "Wi-Fi scan throttling berhasil diaktifkan." hannibomb-network "HanniBomb · Wi-Fi"
-          echo "Wi-Fi scan throttling enabled. Background apps may scan less often; this may affect discovery/location workflows."
+          log 'wrote legacy Settings.Global Wi-Fi scan throttle preference; Android WifiManager readback still required'
+          echo 'WIFI_APPLY_STATUS=legacy_setting_written_runtime_unverified'
+          echo 'Legacy setting accepted; Hanni waits for WifiManager readback before claiming Android runtime activation.'
         else
-          echo "Wi-Fi scan throttle read-back mismatch (actual=$after); backup retained."
-          return 1
+          echo 'WIFI_APPLY_STATUS=readback_mismatch'
+          echo "Legacy setting read-back mismatch (actual=$after); baseline journal retained."
         fi
       else
-        echo "Setting write rejected; backup retained for recovery."
-        return 1
+        echo 'WIFI_APPLY_STATUS=write_unavailable'
+        echo 'ROM rejected the legacy setting. Preference remains ON; Android runtime was not changed.'
       fi
-      ;;
-    *) echo "Setting is not exposed as 0/1 on this ROM; skipped without writes."; return 1 ;;
+      return 0 ;;
+    *)
+      echo 'WIFI_APPLY_STATUS=unsupported_unexposed'
+      echo 'ROM does not expose the legacy writer; the Android WifiManager getter can still report the real state, but Hanni cannot change it without NETWORK_SETTINGS.'
+      return 0 ;;
   esac
 }
 
@@ -3278,66 +3360,10 @@ hanni_frame_pacing_valid_package() {
   printf '%s\n' "${1:-}" | grep -Eq '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$'
 }
 
-hanni_game_app_profile_valid_package() {
-  printf '%s\n' "${1:-}" | grep -Eq '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$'
-}
-
-# Per-game profile policy inspired by AZenith's per-app overrides. The file is
-# data-only (package|profile), never sourced or evaluated. Every write is
-# validated, same-directory atomic, private, and independent of user config.
-hanni_game_app_profile_get() {
-  _hgap_pkg=${1:-}
-  hanni_game_app_profile_valid_package "$_hgap_pkg" || { printf 'performance\n'; return 0; }
-  [ -f "$GAME_APP_PROFILES" ] && [ ! -L "$GAME_APP_PROFILES" ] || { printf 'performance\n'; return 0; }
-  _hgap_value=$(awk -F '|' -v p="$_hgap_pkg" '$1==p && $2 ~ /^(performance|balanced|battery)$/ {v=$2} END {print v}' "$GAME_APP_PROFILES" 2>/dev/null)
-  case "$_hgap_value" in performance|balanced|battery) printf '%s\n' "$_hgap_value" ;; *) printf 'performance\n' ;; esac
-}
-
-hanni_game_app_profile_list() {
-  _hgap_count=0
-  [ ! -L "$GAME_APP_PROFILES" ] || { echo 'GAME_PROFILE_ERROR=unsafe_symlink'; return 1; }
-  if [ -f "$GAME_APP_PROFILES" ]; then
-    while IFS='|' read -r _hgap_pkg _hgap_profile; do
-      hanni_game_app_profile_valid_package "$_hgap_pkg" || continue
-      case "$_hgap_profile" in performance|balanced|battery) ;; *) continue ;; esac
-      printf 'GAME_PROFILE_RULE=%s|%s\n' "$_hgap_pkg" "$_hgap_profile"
-      _hgap_count=$((_hgap_count + 1))
-    done < "$GAME_APP_PROFILES"
-  fi
-  echo "GAME_PROFILE_COUNT=$_hgap_count"
-}
-
-hanni_game_app_profile_set() {
-  _hgap_pkg=${1:-}; _hgap_profile=${2:-}
-  hanni_game_app_profile_valid_package "$_hgap_pkg" || { echo 'ERROR=Invalid package name'; return 2; }
-  case "$_hgap_profile" in performance|balanced|battery) ;; *) echo 'ERROR=Profile must be performance, balanced, or battery'; return 2 ;; esac
-  hanni_module_shutdown_requested && return 2
-  [ -d "$DATA_DIR" ] && [ ! -L "$DATA_DIR" ] || return 1
-  [ ! -L "$GAME_APP_PROFILES" ] || return 1
-  _hgap_tmp="$GAME_APP_PROFILES.tmp.$$"
-  rm -f "$_hgap_tmp" 2>/dev/null || :
-  if [ -f "$GAME_APP_PROFILES" ]; then
-    awk -F '|' -v p="$_hgap_pkg" '$1!=p && $1 ~ /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$/ && $2 ~ /^(performance|balanced|battery)$/ {print $1 "|" $2}' "$GAME_APP_PROFILES" > "$_hgap_tmp" || { rm -f "$_hgap_tmp"; return 1; }
-  else
-    : > "$_hgap_tmp" || return 1
-  fi
-  printf '%s|%s\n' "$_hgap_pkg" "$_hgap_profile" >> "$_hgap_tmp" || { rm -f "$_hgap_tmp"; return 1; }
-  chmod 600 "$_hgap_tmp" 2>/dev/null && mv -f "$_hgap_tmp" "$GAME_APP_PROFILES" 2>/dev/null || { rm -f "$_hgap_tmp"; return 1; }
-  log "per-game profile saved pkg=$_hgap_pkg profile=$_hgap_profile"
-  echo "GAME_PROFILE_SAVED=$_hgap_pkg|$_hgap_profile"
-}
-
-hanni_game_app_profile_remove() {
-  _hgap_pkg=${1:-}
-  hanni_game_app_profile_valid_package "$_hgap_pkg" || { echo 'ERROR=Invalid package name'; return 2; }
-  hanni_module_shutdown_requested && return 2
-  [ ! -L "$GAME_APP_PROFILES" ] || return 1
-  [ -f "$GAME_APP_PROFILES" ] || { echo "GAME_PROFILE_REMOVED=$_hgap_pkg|not_present"; return 0; }
-  _hgap_tmp="$GAME_APP_PROFILES.tmp.$$"
-  awk -F '|' -v p="$_hgap_pkg" '$1!=p && $1 ~ /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$/ && $2 ~ /^(performance|balanced|battery)$/ {print $1 "|" $2}' "$GAME_APP_PROFILES" > "$_hgap_tmp" || { rm -f "$_hgap_tmp"; return 1; }
-  chmod 600 "$_hgap_tmp" 2>/dev/null && mv -f "$_hgap_tmp" "$GAME_APP_PROFILES" 2>/dev/null || { rm -f "$_hgap_tmp"; return 1; }
-  log "per-game profile removed pkg=$_hgap_pkg"
-  echo "GAME_PROFILE_REMOVED=$_hgap_pkg"
+# Game Auto policy is intentionally global: every positively detected game uses Performance.
+# There is no per-package profile store or selector.
+hanni_game_profile_target() {
+  printf 'performance\n'
 }
 
 # Manual, read-only SurfaceFlinger frame-rate snapshot. Two cumulative
@@ -4430,7 +4456,8 @@ hanni_go_game_mode_apply() {
   HANNI_GO_GAME_MODE_ACTIVE=0
   load_config
   [ "$ENABLE_HANNI_GO_ANDROID_MODE" = 1 ] || return 0
-  [ "$MODE" = hybrid ] || return 0
+  # Game Auto is mandatory in manual and hybrid modes; this helper is called
+  # only on a validated foreground game transition and remains journaled.
   # Verified Game Auto Performance is a profile request, not a thermal bypass.
   # Android/OEM thermal services continue to own actual device throttling.
   case "$_hgm_pkg" in ''|*[!A-Za-z0-9._]*|*..*|.*|*.) return 2 ;; esac
@@ -6872,7 +6899,21 @@ apply_governor_profile() {
   case "$chosen" in
     balanced) requested=$GOVERNOR_BALANCED ;;
     multitasking) requested=$GOVERNOR_BALANCED ;; # legacy alias
-    performance) requested=$GOVERNOR_PERFORMANCE ;;
+    performance)
+      _hwa_workload_state=$(sed -n 's/^MODE=//p' "$WORKLOAD_ADAPTIVE_STATE" 2>/dev/null | head -n 1)
+      if [ "$MODE" = hybrid ] && [ "$PROFILE" = balanced ] && [ "${HANNIBOMB_AUTO_GAME_SESSION:-0}" != 1 ] && [ "$_hwa_workload_state" = boost ]; then
+        requested=$GOVERNOR_WORKLOAD_BOOST
+      else
+        requested=$GOVERNOR_PERFORMANCE
+        # Performance-first selection: when the configured Performance value
+        # is merely the Balance baseline, use the kernel's performance governor
+        # only if it is verified on every CPU policy. No min/max frequency node
+        # is written; Android/OEM thermal control remains authoritative.
+        if [ "$requested" = "$GOVERNOR_BALANCED" ] && hanni_profile_governor_option_supported performance; then
+          requested=performance
+          echo 'CPU_APPLY_DETAIL=using performance governor verified across all CPU policies; Android/OEM thermal limits remain active.'
+        fi
+      fi ;;
     battery) requested=$GOVERNOR_BATTERY ;;
     *) echo "Unknown profile; skipped."; echo "CPU_APPLY_STATUS=invalid_profile"; return 1 ;;
   esac
@@ -7200,20 +7241,13 @@ manager_ui_is_foreground() {
 
 # Authenticated background Toast bridge. notify_event applies intent/severity
 # policy before invoking it; this helper only validates delivery and rate limits upstream.
+# Direct/legacy Toast broadcasts are retired. Every Toast must pass through
+# notify_event()'s four-reason transition allow-list and the durable Manager queue.
 manager_background_toast() {
   _mbt_message=$(printf '%s' "${1:-}" | tr -d '\r\n\t' | cut -c1-120)
   [ -n "$_mbt_message" ] || return 0
-  [ "${ENABLE_NOTIFICATIONS:-0}" = 1 ] || return 0
-  manager_ui_is_foreground && return 0
-  _mbt_token_file="$DATA_DIR/manager_toast_bridge.token"
-  [ -f "$_mbt_token_file" ] && [ ! -L "$_mbt_token_file" ] || return 0
-  _mbt_token=$(cat "$_mbt_token_file" 2>/dev/null)
-  case "$_mbt_token" in *[!0-9a-f]*|'') return 0 ;; esac
-  [ "${#_mbt_token}" -eq 64 ] || return 0
-  am broadcast -a com.hannibomb.manager.action.ROOT_TOAST \
-    -n com.hannibomb.manager/.HanniToastReceiver \
-    --es auth "$_mbt_token" --es message "$_mbt_message" >/dev/null 2>&1 || \
-    log "background Toast broadcast was rejected; status-bar queue remains authoritative"
+  log "suppressed legacy direct Toast request; only game/performance transitions may create Toast intent"
+  return 0
 }
 
 notify_event() {
@@ -7237,19 +7271,46 @@ notify_event() {
   fi
   case "$event_tag" in hannibomb-state|hannibomb-test|hannibomb-thermal|hannibomb-network|hannibomb-dns|hannibomb-cache|hannibomb-game|hannibomb-battery|hannibomb-error|hannibomb-warning) ;; *) return 2 ;; esac
   notification_compose "$event_message" "$event_tag" "$event_title"
+  # Toast is intentionally restricted to the four requested transitions.
+  # Ignore legacy HANNIBOMB_USER_ACTION / TOAST_ELIGIBLE flags so warnings,
+  # settings, errors and battery messages remain status-bar only.
+  toast_eligible=0
+  case "${HANNIBOMB_TOAST_REASON:-none}" in
+    game_enter)
+      case "$event_tag:$event_message" in hannibomb-game:Game\ *terdeteksi*)
+        _htr_pkg=${event_message#Game }; _htr_pkg=${_htr_pkg%% *}
+        case "$_htr_pkg" in *[!A-Za-z0-9.]*|*..*|.*|*.) ;; *.*)
+          NOTIFICATION_TITLE='HanniBomb · Game Mode'
+          NOTIFICATION_MESSAGE="Game $_htr_pkg terdeteksi · Hanni mengaktifkan Performance."
+          toast_eligible=1 ;; esac
+      esac ;;
+    game_exit)
+      case "$event_tag:$event_message" in hannibomb-game:Game\ *selesai*)
+        _htr_pkg=${event_message#Game }; _htr_pkg=${_htr_pkg%% *}
+        case "$_htr_pkg" in *[!A-Za-z0-9.]*|*..*|.*|*.) ;; *.*)
+          NOTIFICATION_TITLE='HanniBomb · Game selesai'
+          NOTIFICATION_MESSAGE="Game $_htr_pkg selesai · Hanni memulihkan profil."
+          toast_eligible=1 ;; esac
+      esac ;;
+    performance_enter)
+      if [ "$event_tag" = hannibomb-state ]; then
+        NOTIFICATION_TITLE='HanniBomb · Performance'
+        NOTIFICATION_MESSAGE='Mode Performance diaktifkan.'
+        toast_eligible=1
+      fi ;;
+    performance_exit)
+      if [ "$event_tag" = hannibomb-state ]; then
+        NOTIFICATION_TITLE='HanniBomb · Performance'
+        NOTIFICATION_MESSAGE='Mode Performance dinonaktifkan.'
+        toast_eligible=1
+      fi ;;
+  esac
   manager_queue_dir="$DATA_DIR/manager_notifications"
   mkdir -p "$manager_queue_dir" 2>/dev/null || { log "Manager notification queue unavailable; event remains visible in module history"; return 1; }
   queue_title=$(printf '%s' "$NOTIFICATION_TITLE" | tr -d '\r\n\t|' | cut -c1-64)
   queue_message=$(printf '%s' "$NOTIFICATION_MESSAGE" | tr -d '\r\n\t|' | cut -c1-180)
-  # Persist Toast intent alongside the status-bar event. Both surfaces are
-  # delivered by HanniNotificationCenter using the same event ID/claim/ACK.
-  toast_eligible=${HANNIBOMB_TOAST_ELIGIBLE:-${HANNIBOMB_USER_ACTION:-0}}
-  case "$toast_eligible" in 0|1) ;; *) toast_eligible=0 ;; esac
-  case "$event_tag" in
-    hannibomb-warning|hannibomb-error|hannibomb-battery) toast_eligible=1 ;;
-    hannibomb-state|hannibomb-game) : ;;
-    *) toast_eligible=0 ;;
-  esac
+  # Persist only a validated transition Toast intent; every other event is
+  # status-bar-only, including warning/error/battery and legacy queued events.
   now_time=$(date +%s 2>/dev/null)
   case "$now_time" in ''|*[!0-9]*) return 1 ;; esac
   manager_notification_queue_prune "$manager_queue_dir" "$now_time" || { log "Manager notification queue prune/capacity check failed; event retained in module history"; return 1; }
@@ -7274,18 +7335,13 @@ notify_event() {
 }
 
 notify_event_async() {
-  async_message=$1 async_tag=${2:-hannibomb-state} async_title=${3:-HanniBomb} async_force=${4:-0} async_toast=${5:-0}
+  async_message=$1 async_tag=${2:-hannibomb-state} async_title=${3:-HanniBomb} async_force=${4:-0} async_reason=${5:-none}
   case "$async_force" in 0|1) ;; *) async_force=0 ;; esac
-  # Preserve explicit Manager intent across the detached worker. Automatic
-  # watcher/service events default to 0 unless a verified Game Auto call site
-  # explicitly passes the fifth argument as 1.
-  async_toast_eligible=${HANNIBOMB_TOAST_ELIGIBLE:-${HANNIBOMB_USER_ACTION:-0}}
-  case "$async_toast" in 1) async_toast_eligible=1 ;; esac
-  case "$async_toast_eligible" in 0|1) ;; *) async_toast_eligible=0 ;; esac
+  case "$async_reason" in game_enter|game_exit|performance_enter|performance_exit) ;; *) async_reason=none ;; esac
   if command -v nohup >/dev/null 2>&1; then
-    HANNIBOMB_MODDIR="$MODDIR" HANNIBOMB_DATA_DIR="$DATA_DIR" HANNIBOMB_FORCE_NOTIFY="$async_force" HANNIBOMB_TOAST_ELIGIBLE="$async_toast_eligible" nohup sh -c '. "$1/common.sh"; notify_event "$2" "$3" "$4"' _ "$MODDIR" "$async_message" "$async_tag" "$async_title" </dev/null >/dev/null 2>&1 &
+    HANNIBOMB_MODDIR="$MODDIR" HANNIBOMB_DATA_DIR="$DATA_DIR" HANNIBOMB_FORCE_NOTIFY="$async_force" HANNIBOMB_TOAST_REASON="$async_reason" nohup sh -c '. "$1/common.sh"; notify_event "$2" "$3" "$4"' _ "$MODDIR" "$async_message" "$async_tag" "$async_title" </dev/null >/dev/null 2>&1 &
   else
-    (HANNIBOMB_FORCE_NOTIFY="$async_force"; HANNIBOMB_TOAST_ELIGIBLE="$async_toast_eligible"; export HANNIBOMB_TOAST_ELIGIBLE; notify_event "$async_message" "$async_tag" "$async_title") </dev/null >/dev/null 2>&1 &
+    (HANNIBOMB_FORCE_NOTIFY="$async_force"; HANNIBOMB_TOAST_REASON="$async_reason"; export HANNIBOMB_TOAST_REASON; notify_event "$async_message" "$async_tag" "$async_title") </dev/null >/dev/null 2>&1 &
   fi
   echo "NOTIFICATION=queued"
   return 0
@@ -7297,6 +7353,7 @@ record_mode_transition() {
   state="$MODE|$PROFILE|$SELECTED_PROFILE"
   previous=$(cat "$ACTIVE_STATE" 2>/dev/null || :)
   profile_changed=0
+  previous_selected=$(printf '%s\n' "$previous" | awk -F'|' 'NF>=3{print $3}')
   if [ -z "$previous" ]; then
     manager_history_append ACTIVE_PROFILE initial "$state" || :
     profile_changed=1
@@ -7308,14 +7365,14 @@ record_mode_transition() {
     case "$SELECTED_PROFILE" in balanced) profile_label=Balance+ ;; performance) profile_label=Performance ;; battery) profile_label="Battery Saver" ;; *) profile_label=$SELECTED_PROFILE ;; esac
     if [ "$MODE" = hybrid ]; then mode_label="Hybrid Otomatis"; else mode_label=Manual; fi
     if [ "$ENABLE_NOTIFICATIONS" = 1 ]; then
-      if [ "${HANNIBOMB_GAME_RETURN:-0}" = 1 ] && [ "$MODE" = hybrid ]; then
-        notify_event_async "Game selesai. Hanni kembali ke Hybrid Otomatis dengan profil $profile_label; Smart Auto dapat menyesuaikan Balance+ atau Battery Saver sesuai kondisi; Balance+ mencakup beban multitasking." hannibomb-game "HanniBomb · Profil kembali" 0 1 >/dev/null 2>&1 || :
-      elif [ "${HANNIBOMB_AUTO_GAME_SESSION:-0}" = 1 ] && [ "$SELECTED_PROFILE" = performance ]; then
-        : # The one-per-game Game Mode notice is emitted by watcher.sh after detection.
+      if [ "${HANNIBOMB_GAME_RETURN:-0}" = 1 ] || [ "${HANNIBOMB_AUTO_GAME_SESSION:-0}" = 1 ]; then
+        : # Game entry/exit owns its own one-per-session transition Toast.
+      elif [ "$SELECTED_PROFILE" = performance ] && [ "$previous_selected" != performance ] && [ -n "$previous" ] && [ "${AI_REASON#Adaptive Balance+ boost:}" = "$AI_REASON" ]; then
+        notify_event_async "$mode_label: profil Performance aktif." hannibomb-state "HanniBomb · Performance" 0 performance_enter >/dev/null 2>&1 || :
+      elif [ "$previous_selected" = performance ] && [ "$SELECTED_PROFILE" != performance ]; then
+        notify_event_async "$mode_label: profil $profile_label aktif." hannibomb-state "HanniBomb · Performance" 0 performance_exit >/dev/null 2>&1 || :
       elif [ "$SELECTED_PROFILE" = performance ] && [ "${AI_REASON#Adaptive Balance+ boost:}" != "$AI_REASON" ]; then
         notify_event_async "Boost Performance Adaptif aktif karena beban CPU berkelanjutan. Ini bukan Game Auto dan tidak berarti game sedang berjalan; mode Hybrid serta profil dasar Balance+ tetap tersimpan." hannibomb-state "HanniBomb · Adaptive Boost" >/dev/null 2>&1 || :
-      elif [ "$SELECTED_PROFILE" = performance ]; then
-        notify_event_async "$mode_label: profil Performance aktif. Hanni tidak menurunkan profil ini; proteksi thermal/baterai bawaan Android dan kernel tetap aktif." hannibomb-state "HanniBomb · Performance" >/dev/null 2>&1 || :
       else
         notify_event_async "$mode_label: profil $profile_label aktif. Android Battery Saver dan proteksi thermal perangkat tetap diatur oleh sistem." hannibomb-state "HanniBomb · Profil" >/dev/null 2>&1 || :
       fi
@@ -7325,6 +7382,7 @@ record_mode_transition() {
   fi
   printf '%s\n' "$state" > "$ACTIVE_STATE"
 }
+
 
 # Temporary TCP Game profile. The journal stores the user's previous network choice,
 # while the existing per-node backup records the real kernel values and ownership.

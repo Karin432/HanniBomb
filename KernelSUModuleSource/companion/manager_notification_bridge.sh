@@ -115,6 +115,16 @@ case "$cmd" in
         event_message=${payload%%\|*}; event_toast=0
         case "$payload" in *'|'*) event_toast=${payload##*\|} ;; esac
         case "$event_toast" in 0|1) ;; *) event_toast=0 ;; esac
+        # Reject stale or forged Toast flags unless the event is one of the
+        # exact four Hanni transition messages. All routine events stay silent.
+        if [ "$event_toast" = 1 ]; then
+          case "$event_title" in
+            'HanniBomb · Game Mode') case "$event_message" in 'Game '*terdeteksi*'Hanni mengaktifkan Performance.') : ;; *) event_toast=0 ;; esac ;;
+            'HanniBomb · Game selesai') case "$event_message" in 'Game '*selesai*'Hanni memulihkan profil.') : ;; *) event_toast=0 ;; esac ;;
+            'HanniBomb · Performance') case "$event_message" in 'Mode Performance diaktifkan.'|'Mode Performance dinonaktifkan.') : ;; *) event_toast=0 ;; esac ;;
+            *) event_toast=0 ;;
+          esac
+        fi
         event_title=$(printf '%s' "$event_title" | tr -d '\r\n\t' | cut -c1-64)
         event_message=$(printf '%s' "$event_message" | tr -d '\r\n\t' | cut -c1-180)
         [ -n "$event_title" ] && [ -n "$event_message" ] || continue

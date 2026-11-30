@@ -78,12 +78,13 @@ case "$cmd" in
   language)
     [ "$argc" -eq 1 ] || fail 'language expects id or en'
     case "$1" in id|en) ;; *) fail 'Invalid language' ;; esac ;;
-  wifi-throttle|dscp)
-    [ "$argc" -eq 1 ] || fail "$cmd expects one operation"
-    case "$cmd:$1" in
-      wifi-throttle:0|wifi-throttle:1|wifi-throttle:on|wifi-throttle:off|wifi-throttle:restore|wifi-throttle:status|dscp:on|dscp:apply|dscp:off|dscp:restore|dscp:status) ;;
-      *) fail "Invalid operation for $cmd" ;;
-    esac ;;
+  wifi-throttle)
+    [ "$argc" -ge 1 ] && [ "$argc" -le 2 ] || fail 'wifi-throttle expects operation [Android-state]'
+    case "$1" in 0|1|on|off|restore|status) ;; *) fail 'Invalid Wi-Fi throttle operation' ;; esac
+    if [ "$argc" -eq 2 ]; then case "$2" in enabled|disabled|unknown) ;; *) fail 'Invalid Android Wi-Fi state' ;; esac; fi ;;
+  dscp)
+    [ "$argc" -eq 1 ] || fail 'dscp expects one operation'
+    case "$1" in on|apply|off|restore|status) ;; *) fail 'Invalid DSCP operation' ;; esac ;;
   dscp-config)
     [ "$argc" -eq 3 ] || fail 'dscp-config expects port value protocol'
     case "$1" in ''|*[!0-9]*) fail 'Invalid DSCP port' ;; esac
@@ -118,21 +119,14 @@ case "$cmd" in
   game-packages)
     [ "$argc" -eq 1 ] || fail 'game-packages expects comma-separated package IDs'
     valid_packages_csv "$1" || fail 'Invalid game package list' ;;
-  game-profile)
-    [ "$argc" -ge 1 ] && [ "$argc" -le 3 ] || fail 'game-profile expects list, set PACKAGE PROFILE, or remove PACKAGE'
-    case "$1" in
-      list) [ "$argc" -eq 1 ] || fail 'game-profile list takes no extra arguments' ;;
-      set) [ "$argc" -eq 3 ] && valid_pkg "$2" || fail 'game-profile set expects a valid package and profile'; case "$3" in performance|balanced|battery) ;; *) fail 'Invalid per-game profile' ;; esac ;;
-      remove) [ "$argc" -eq 2 ] && valid_pkg "$2" || fail 'game-profile remove expects a valid package' ;;
-      *) fail 'Invalid game-profile operation' ;;
-    esac ;;
   frame-pacing|uc-touch)
-    [ "$argc" -ge 2 ] && [ "$argc" -le 3 ] || fail 'frame-pacing expects audit|apply|restore and package'
-    op=$1; pkg=$2
-    case "$op" in audit|status) [ "$argc" -eq 2 ] && valid_pkg "$pkg" || fail 'Invalid frame-pacing audit package' ;;
-      apply) [ "$argc" -eq 3 ] && valid_pkg "$pkg" || fail 'Invalid frame-pacing package'; case "$3" in 30|40|45|60|90|120) ;; *) fail 'Invalid FPS target' ;; esac ;;
-      restore) [ "$argc" -eq 2 ] || fail 'frame-pacing restore expects a package slot'; [ -z "$pkg" ] || valid_pkg "$pkg" || fail 'Invalid restore package' ;;
-      *) fail 'Invalid frame-pacing operation' ;; esac ;;
+    [ "$argc" -ge 1 ] && [ "$argc" -le 2 ] || fail 'frame-pacing supports status or legacy restore only'
+    op=$1
+    case "$op" in
+      status) [ "$argc" -eq 1 ] || fail 'Unexpected frame-pacing status argument' ;;
+      restore) [ "$argc" -eq 2 ] || fail 'frame-pacing restore expects a package slot'; [ -z "$2" ] || valid_pkg "$2" || fail 'Invalid restore package' ;;
+      *) fail 'Per-game FPS apply is retired; universal Game Auto Performance is used' ;;
+    esac ;;
   notifications)
     [ "$argc" -eq 1 ] && { [ "$1" = 0 ] || [ "$1" = 1 ]; } || fail 'notifications expects 0 or 1' ;;
   notification-style)
@@ -282,6 +276,16 @@ if [ "$cmd" = "manager-notification-poll" ]; then
       event_message=${payload%%\|*}; event_toast=0
       case "$payload" in *'|'*) event_toast=${payload##*\|} ;; esac
       case "$event_toast" in 0|1) ;; *) event_toast=0 ;; esac
+      # Sanitize persisted events again at delivery time to suppress any legacy
+      # Toast intent outside the four explicitly allowed transitions.
+      if [ "$event_toast" = 1 ]; then
+        case "$event_title" in
+          'HanniBomb · Game Mode') case "$event_message" in 'Game '*terdeteksi*'Hanni mengaktifkan Performance.') : ;; *) event_toast=0 ;; esac ;;
+          'HanniBomb · Game selesai') case "$event_message" in 'Game '*selesai*'Hanni memulihkan profil.') : ;; *) event_toast=0 ;; esac ;;
+          'HanniBomb · Performance') case "$event_message" in 'Mode Performance diaktifkan.'|'Mode Performance dinonaktifkan.') : ;; *) event_toast=0 ;; esac ;;
+          *) event_toast=0 ;;
+        esac
+      fi
       printf 'MANAGER_EVENT_ID=%s\n' "$event_id"
       printf 'MANAGER_EVENT_TOAST=%s\n' "$event_toast"
       printf 'MANAGER_EVENT=%s|%s\n' "$event_title" "$event_message"

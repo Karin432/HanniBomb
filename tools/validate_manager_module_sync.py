@@ -102,7 +102,7 @@ for marker in ["HANNI_MODULE_API_MIN=180", "HANNI_MODULE_API_MAX=211", "HANNI_MO
         fail(f"WebUI missing module compatibility marker: {marker}")
 if "state.MODULE_VERSION_CODE" not in html:
     fail("WebUI does not validate MODULE_VERSION_CODE")
-if "STATUS_AUTO_REFRESH_MS=3000" not in html or "startAutomaticStatusRefresh()" not in html:
+if "STATUS_AUTO_REFRESH_MS=15000" not in html or "startAutomaticStatusRefresh()" not in html:
     fail("WebUI does not refresh live status automatically while visible")
 if "window.hanniRefreshStatusNow=requestImmediateStatusRefresh" not in html or "requestImmediateStatusRefresh();" not in html:
     fail("WebUI does not expose an immediate latest-status refresh action")
@@ -163,7 +163,7 @@ if "WIFI_THROTTLE_STATE" not in html or "WIFI_SCAN_THROTTLE_STATUS" not in html:
 
 # The preset is a reference-only settings profile and must retain cautious defaults.
 preset = (ROOT / "recommendations/GALE_DAILY_BALANCED.conf").read_text()
-safe_settings = ["MODE=hybrid", "PROFILE=balanced", "ENABLE_GOVERNOR_CONTROL=1", "ENABLE_GPU_ADAPTIVE=0",
+safe_settings = ["MODE=hybrid", "PROFILE=balanced", "ENABLE_GOVERNOR_CONTROL=1", "ENABLE_GPU_ADAPTIVE=1",
                  "ENABLE_MEMORY_CONTROLLER=0", "ENABLE_MEMORY_WHITELIST=0", "ENABLE_AUTO_CACHE_CLEAN=0",
                  "ENABLE_NETWORK_AUTO_PROFILE=0", "ENABLE_WIFI_SCAN_THROTTLE=0", "ENABLE_TOUCH_RUNTIME_ON=0",
                  "ENABLE_HANNI_REFRESH_UNLOCK=0", "UNIFIED_CORE_MODE=shadow", "ENABLE_CONFLICT_PROTECTION=1"]
@@ -350,18 +350,18 @@ if "sourceElement:e.target" not in html or "activeToggleOrigin" not in html:
 if "requestNotificationAccess()" not in html or "modul belum tersambung" not in html:
     fail("Android-first notification permission flow is missing")
 
-# Game Auto profile transition and notification contract.
+# Game Auto is a mandatory Performance session; profile selectors are retired.
 watcher = (MODULE / "watcher.sh").read_text()
-if 'game_target_profile=$(hanni_game_app_profile_get' not in watcher or 'game_old_profile' not in watcher or 'manual $game_target_profile' not in watcher:
-    fail("Game Auto must journal the previous profile and apply the selected per-game policy")
+if 'game_target_profile=$(hanni_game_profile_target)' not in watcher or 'game_old_profile' not in watcher or 'manual $game_target_profile' not in watcher:
+    fail("Game Auto must journal the previous profile and always apply global Performance")
 if 'HANNIBOMB_GAME_RETURN=1' not in watcher or 'restore_game_override' not in watcher:
     fail("Game Auto exit must reapply the saved Hybrid profile")
-if 'hanni_game_app_profile_set' not in common or 'hanni_game_app_profile_get' not in common or 'GAME_APP_PROFILES=' not in common:
-    fail("per-game profile policy storage is missing")
+if any(token in common + manager_api + root_bridge + html for token in ("hanni_game_app_profile_set", "hanni_game_app_profile_get", "GAME_APP_PROFILES=", "game-profile", "gameAppProfileCard", "Per-Game Profile Policy")):
+    fail("retired per-game profile policy remains exposed or stored")
 if 'surfaceflinger-fps-snapshot' not in manager_api or 'HANNI_SF_FPS_SCOPE=global_compositor_estimate' not in common:
     fail("manual SurfaceFlinger compositor snapshot is missing or mislabeled")
-if 'id="gameAppProfileCard"' not in html or 'id="surfaceFlingerSnapshotBtn"' not in html:
-    fail("per-game profile or SurfaceFlinger telemetry UI is missing")
+if 'id="surfaceFlingerSnapshotBtn"' not in html or 'Hanni Universal Game Stability' not in html:
+    fail("adaptive game stability panel or SurfaceFlinger telemetry UI is missing")
 if 'target_mode=hybrid' not in common or '[ "$target_profile" != performance ] || target_profile=balanced' not in common or 'game_target_profile' not in common:
     fail("Game Auto exit must return to Hybrid and map prior Performance to Balance")
 if '[ "${AI_SAFETY_GUARD_ACTIVE:-0}" != 1 ] || return 0' in common:
@@ -369,6 +369,25 @@ if '[ "${AI_SAFETY_GUARD_ACTIVE:-0}" != 1 ] || return 0' in common:
 if 'notify_config_transition' not in common or 'notify_feature_transition' not in common or 'notify_config_pair_transition' not in common:
     fail("Feature/configuration changes must be queued for Android status-bar delivery")
 native_text = (NATIVE / "HanniNativeBridge.java").read_text()
+manifest_text = (ROOT / "AndroidProject/app/src/main/AndroidManifest.xml").read_text()
+if ("wifiScanThrottleState()" not in native_text or "isScanThrottleEnabled()" not in native_text
+        or "android.permission.ACCESS_WIFI_STATE" not in manifest_text
+        or "readAndroidWifiScanThrottle()" not in html
+        or "rollbackOnFailure:false" not in html):
+    fail("Wi-Fi Scan Throttle must use Android WifiManager read-back and keep stored preference separate from runtime support")
+if ("WIFI_APPLY_STATUS=unsupported_unexposed" not in common
+        or "WIFI_APPLY_STATUS=legacy_setting_written_runtime_unverified" not in common
+        or 'apply_wifi_scan_throttle "${3:-unknown}"' not in manager_api):
+    fail("Wi-Fi Scan Throttle must report unsupported/unverified Android state without falsely claiming success")
+stat_icon = ROOT / "AndroidProject/app/src/main/res/drawable-nodpi/ic_stat_hb.png"
+if not stat_icon.is_file() or ".setSmallIcon(R.drawable.ic_stat_hb)" not in notification_center:
+    fail("Android status-bar small notification icon resource is missing")
+if "HANNI UNIVERSAL GAME STABILITY · GAME AUTO PERFORMANCE" not in html:
+    fail("Frame Stability UI must be replaced with the Hanni Universal Game Stability fallback")
+if ("GOVERNOR_WORKLOAD_BOOST" not in common or "requested=$GOVERNOR_WORKLOAD_BOOST" not in common
+        or 'GOVERNOR_BALANCED "$balanced" GOVERNOR_WORKLOAD_BOOST "$performance"' not in manager_api
+        or 'HANNI_WORKLOAD_GOVERNOR_PERFORMANCE=${GOVERNOR_WORKLOAD_BOOST:-unknown}' not in common):
+    fail("Balance+ workload boost must use its own short-lived governor, separate from game/manual Performance")
 if ('Notification.CATEGORY_STATUS' not in notification_center
         or 'NotificationManager.IMPORTANCE_DEFAULT' not in notification_center
         or 'events.enableVibration(false)' not in notification_center
@@ -379,11 +398,13 @@ if ('Notification.CATEGORY_STATUS' not in notification_center
         or 'setGroup(' in service
         or 'setGroupSummary(true)' in notification_center):
     fail("Feature/profile notifications must share one silent status-bar-visible notification without shade stacking")
-if ('nap=3' not in watcher or 'if [ -n \"$_fg_activity\" ]' not in watcher
-        or 'if [ -n \"$_fg_windows\" ]' not in watcher
-        or 'dumpsys activity top' not in watcher):
-    fail("Game Auto must use the bounded three-second cadence and parser-empty foreground dumpsys fallbacks")
-if 'every 3 seconds' not in manager_api:
+if ('nap=2' not in watcher or 'if [ -n "$_fg_activity" ]' not in watcher
+        or 'if [ -n "$_fg_windows" ]' not in watcher
+        or 'dumpsys activity top' not in watcher
+        or 'last_tcp_watch' not in watcher or 'last_network_probe' not in watcher
+        or 'gpu_retry_stamp' not in watcher):
+    fail("Game Auto must use the optimized 2-second cadence with independent slow maintenance probes")
+if 'every 2 seconds' not in manager_api:
     fail("Manager API does not report the current Game Auto detection cadence")
 
 # Notification delivery is claim -> notify -> durable posted mark -> idempotent ACK.
@@ -458,11 +479,11 @@ notify_start = common.index("\nnotify_event() {") + 1
 notify_fn = common[notify_start:common.index("\nnotify_event_async() {", notify_start)]
 async_start = common.index("\nnotify_event_async() {") + 1
 async_fn = common[async_start:common.index("\nrecord_mode_transition() {", async_start)]
-if 'manager_background_toast "$NOTIFICATION_MESSAGE"' in notify_fn or "HANNIBOMB_TOAST_ELIGIBLE" not in notify_fn or "toast_eligible" not in notify_fn:
+if 'manager_background_toast "$NOTIFICATION_MESSAGE"' in notify_fn or "HANNIBOMB_TOAST_REASON" not in notify_fn or "toast_eligible" not in notify_fn or "HANNIBOMB_USER_ACTION" not in notify_fn:
     fail("notification producer must persist eligibility instead of directly dispatching Toast")
 if "status-bar and optional Toast intent queued together" not in notify_fn:
     fail("passive profile events must remain status-bar-only in the unified queue")
-if "HANNIBOMB_USER_ACTION" not in async_fn or "HANNIBOMB_TOAST_ELIGIBLE" not in async_fn:
+if 'case "$async_reason" in game_enter|game_exit|performance_enter|performance_exit' not in async_fn or "HANNIBOMB_TOAST_ELIGIBLE" in async_fn:
     fail("async notification worker does not preserve explicit Manager Toast intent")
 if "manager_background_toast()" not in common:
     fail("legacy authenticated Toast compatibility helper was unexpectedly removed")

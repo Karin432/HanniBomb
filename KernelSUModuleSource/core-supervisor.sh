@@ -9,7 +9,7 @@ STATE_DIR="$DATA_DIR/core"
 LEGACY_BIN="$MODDIR/bin/hanni-core"
 NEXT_BIN="$MODDIR/bin/hanni-core-next"
 BIN="$NEXT_BIN"
-EXPECTED_VERSION="hanni-core/0.4.0-next"
+EXPECTED_VERSION="hanni-core/0.5.0-next"
 CORE_SELECTED=next
 CORE_SELECTED_FILE="$STATE_DIR/core.selected"
 LOG="$DATA_DIR/core-supervisor.log"
@@ -90,9 +90,15 @@ if shutdown_requested; then
 fi
 
 # The Core's built-in 180-second game TTL is checked during journal loading.
-# While the Core is already running, supervise the durable heartbeat and issue
-# GAME_END if the watcher has stopped refreshing it. This keeps shadow telemetry
-# fresh without modifying or rebuilding the read-only Core binary.
+# Sensor sampling is deliberately paused while a game owns the foreground; the
+# Shell Engine/thermal guard already owns faster thermal safety checks then.
+core_game_context_active() {
+  [ -r "$STATE_DIR/event.state" ] || return 1
+  _cgc_game=$(awk -F= '$1=="ACTIVE_GAME" {print substr($0,index($0,"=")+1); exit}' "$STATE_DIR/event.state" 2>/dev/null)
+  case "$_cgc_game" in ''|none|unknown|null) return 1 ;; *) return 0 ;; esac
+}
+# While Core is running, supervise the durable heartbeat and issue GAME_END if
+# the watcher has stopped refreshing it. This is a read-only shadow context.
 expire_stale_game_context() {
   event_file="$STATE_DIR/event.state"
   [ -r "$event_file" ] || return 0
@@ -179,7 +185,7 @@ stale_core_identify() {
   STALE_CORE_VERSION=
   if stale_core_matches_binary "$1" "$NEXT_BIN"; then
     STALE_CORE_BIN=$NEXT_BIN
-    STALE_CORE_VERSION=hanni-core/0.4.0-next
+    STALE_CORE_VERSION=hanni-core/0.5.0-next
     return 0
   fi
   if stale_core_matches_binary "$1" "$LEGACY_BIN"; then
@@ -301,9 +307,9 @@ probe_core_socket() {
   socket_response=$("$NEXT_BIN" --request PING --state-dir "$STATE_DIR" 2>/dev/null)
   socket_rc=$?
   case "$socket_response" in
-    "PONG hanni-core/0.4.0-next")
+    "PONG hanni-core/0.5.0-next")
       SOCKET_CORE_BIN=$NEXT_BIN
-      SOCKET_CORE_VERSION=hanni-core/0.4.0-next
+      SOCKET_CORE_VERSION=hanni-core/0.5.0-next
       return 0
       ;;
   esac
@@ -415,7 +421,7 @@ if [ -x "$NEXT_BIN" ]; then
   if [ "$next_magic" = 7f454c46 ] && [ "$next_machine" = b700 ]; then
     next_version=$("$NEXT_BIN" --version 2>/dev/null | head -n 1)
   fi
-  if [ "$next_magic" = 7f454c46 ] && [ "$next_machine" = b700 ] && [ "$next_version" = "hanni-core/0.4.0-next" ]; then
+  if [ "$next_magic" = 7f454c46 ] && [ "$next_machine" = b700 ] && [ "$next_version" = "hanni-core/0.5.0-next" ]; then
     NEXT_VALID=1
     if ! validate_next_event_state; then
       NEXT_VALID=0
@@ -506,7 +512,7 @@ select_core_after_lock() {
     return 1
   }
   BIN="$NEXT_BIN"
-  EXPECTED_VERSION="hanni-core/0.4.0-next"
+  EXPECTED_VERSION="hanni-core/0.5.0-next"
   version="$EXPECTED_VERSION"
   CORE_SELECTED=next
   stop_stale_core_child || {
@@ -518,7 +524,7 @@ select_core_after_lock() {
     rm -f "$selected_tmp"
     return 1
   }
-  log "CoreNext 0.4.0-next selected; legacy Core is quarantined and cannot be auto-launched"
+  log "CoreNext 0.5.0-next selected; legacy Core is quarantined and cannot be auto-launched"
   return 0
 }
 
@@ -749,12 +755,12 @@ while :; do
         fi
         break
       fi
+      expire_stale_game_context
       watcher_hb=$(watcher_heartbeat_state 2>/dev/null || echo unavailable)
-      write_status running "HanniCoreX PID $child; PING verified; event-driven shadow policy active; watcher=$watcher_hb"
-      if [ "$CORE_SELECTED" = next ]; then
+      write_status running "HanniCoreX PID $child; PING verified; sampled read-only shadow policy active; watcher=$watcher_hb"
+      if [ "$CORE_SELECTED" = next ] && ! core_game_context_active; then
         "$BIN" --event SAMPLE --value supervisor_heartbeat --state-dir "$STATE_DIR" >/dev/null 2>&1 || log "CoreNext periodic telemetry sample failed; previous snapshot retained"
       fi
-      expire_stale_game_context
     done
     if [ "$core_health_failed" = 1 ]; then
       rc=1 # stop_core_child already reaped the unresponsive child

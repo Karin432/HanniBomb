@@ -17,14 +17,14 @@
   byte-for-byte before packaging.
 
 ## Status, notification and game-detection patch
-- Manager status is refreshed automatically every three seconds while visible;
+- Manager status is refreshed automatically every fifteen seconds while visible;
   polling pauses during edits/actions and remains single-flight.
 - Manager cold start discards stale queued events before live polling, preventing
   a burst of old notifications. Foreground/background event delivery updates one
   rolling silent status notification, with the monochrome Hanni small icon.
 - Event channel v4 is recreated at silent DEFAULT importance so the status glyph
   can appear without sound, vibration, or HIGH-priority heads-up behavior.
-- Game Auto checks foreground state every three seconds, checks ActivityManager
+- Game Auto checks foreground state every two seconds, checks ActivityManager
   first, and calls slower WindowManager/ActivityTaskManager fallbacks only when
   the first snapshot has no positively identified game.
 
@@ -67,3 +67,11 @@ permanent display version 1.2.3 or current API 211 contract.
 - Manager status refresh is immediate on resume/page completion and after successful actions, with single-flight/urgent-queue behavior.
 - Performance transition overhead is reduced by skipping disabled HanniMemory work with no recovery journal and by a read-only already-active governor reconcile path.
 - No CPU frequency limits, GPU locks, or thermal bypass were added.
+
+
+## CoreNext 0.5.0 / Manager responsiveness upgrade
+- CoreNext v0.5.0 adds bounded multi-signal CPU/load/IO pressure scoring with EWMAs and keeps all tuning advisory; Shell Engine remains authoritative.
+- Transition events update only the event journal; full sensor and PSI collection runs on sample ticks, with one-pass telemetry reuse. Supervisor pauses CoreNext sampling while a game is foreground.
+- Manager status polling is reduced to 15 seconds, while successful actions and Activity resume remain immediate. Notification queue delivery remains event-driven/adaptive.
+- Phone Liquid Glass blur is reduced to 3px on narrow screens; hardware acceleration is explicitly enabled.
+- The stale prebuilt CoreNext v0.4 binary is not shipped in source; CI or ARM64 Termux compiles and verifies v0.5 before packaging.

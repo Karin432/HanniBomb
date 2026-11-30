@@ -3,17 +3,22 @@
   "display_version": "1.2.3",
   "manager_version_code": 122,
   "module_api_version_code": 211,
-  "file_count": 146,
+  "file_count": 159,
   "files": [
     {
       "path": ".github/workflows/ci.yml",
-      "size_bytes": 6676,
-      "sha256": "d2f95e223097bfb85f38e54de3b2367cd98a008cd6aa59f0177b9b531b05ca0d"
+      "size_bytes": 7640,
+      "sha256": "8b6b0704626c65843f12ccbc4ee847d51d5ef6c8de493d8a1a016b577ac0efa6"
+    },
+    {
+      "path": ".gitignore",
+      "size_bytes": 141,
+      "sha256": "097c4627d4760184bba2113c9d94f26feda2f681559e7e003394e3912f679ad9"
     },
     {
       "path": "APP_MODULE_SYNC.md",
-      "size_bytes": 5417,
-      "sha256": "4c845919c069e662f6ec4d0bf3a201a7770f135efd7cc836a58a0c42190ed690"
+      "size_bytes": 5503,
+      "sha256": "d628ba0e94f1fb640f319017d478b1d01c38b1e5d5e12621afb4291f25d30ae2"
     },
     {
       "path": "AUDIT_REPORT_1.2.3_BALANCE_MULTITASKING_NOTIFICATION_FIX.md",
@@ -57,8 +62,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/AndroidManifest.xml",
-      "size_bytes": 2615,
-      "sha256": "cb49f415d091945553a0bf7df763c3940971621701d32ea9d2ec4148b02b43bb"
+      "size_bytes": 2734,
+      "sha256": "5fd627ab6d9e2c8c1a0e4e071024e77cfd8a09c3256cd5f11b262b70cc34b0dc"
     },
     {
       "path": "AndroidProject/app/src/main/assets/appui/flower-pattern.svg",
@@ -72,8 +77,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/assets/appui/index.html",
-      "size_bytes": 356067,
-      "sha256": "1c40e1408175ab1a7ae96ae15335fd881f959d4fbcc1ad3afbecab68bc0a8e78"
+      "size_bytes": 351451,
+      "sha256": "7386f28f38624032217b19a0b5e73482fd6edcae1d9ca6f96d910e6cc3caa986"
     },
     {
       "path": "AndroidProject/app/src/main/assets/appui/mascot-banner.webp",
@@ -102,8 +107,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniNativeBridge.java",
-      "size_bytes": 14195,
-      "sha256": "5672c67ffca7579f9299197224e8eccbfe7af66fc672604049d8f35c14c75ece"
+      "size_bytes": 15398,
+      "sha256": "b94c1078979bf812360f57c4594439db2f8a7ba5090173af70d5b2cb838acf0a"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniNotificationCenter.java",
@@ -137,8 +142,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/res/drawable-nodpi/ic_stat_hb.png",
-      "size_bytes": 2901,
-      "sha256": "c1dfd7e3aacfa2dda5c39672371ea99d58eb336fc6dafe9dad24f15b1f46d259"
+      "size_bytes": 4539,
+      "sha256": "130bcb51da1eb8dd2f7d58d15ff38fd0ba727e2cdf061c264306a420c33fdc6d"
     },
     {
       "path": "AndroidProject/app/src/main/res/mipmap-nodpi/ic_launcher.png",
@@ -182,8 +187,8 @@
     },
     {
       "path": "BUILD_IN_TERMUX.md",
-      "size_bytes": 4252,
-      "sha256": "42ec0f3ca8fbc3dea87dcd4d3112c73448b5b19d5f6d56c90ac0e817c10e5c12"
+      "size_bytes": 4329,
+      "sha256": "71b1b232d039254e0817a32902342788d6b21443fd0ce927cf4c8612861a6de3"
     },
     {
       "path": "CHANGELOG-BUGFIX-2026-11-19.md",
@@ -214,6 +219,11 @@
       "path": "CHANGELOG_BALANCE_PLUS_ENHANCEMENT_2026-11-27.md",
       "size_bytes": 1569,
       "sha256": "ce954dc42e7f6921f16a9881105a4e786fafc9b3809d785fd8388fa3c4391852"
+    },
+    {
+      "path": "CHANGELOG_CORENEXT_0.5.0_RESPONSIVENESS.md",
+      "size_bytes": 1453,
+      "sha256": "43b71fcc1d3aa4647f0dd7d2f8944ed0155170c4daec55a1088a983a25345cf4"
     },
     {
       "path": "CHANGELOG_FINAL_RELEASE_1.2.3.md",
@@ -252,8 +262,8 @@
     },
     {
       "path": "CHANGELOG_STATUS_NOTIFICATION_GAME_SPEED_2026-11-24.md",
-      "size_bytes": 2977,
-      "sha256": "bf07c06d75904dc2348c942d311994887281ffbc27fd908d3f9a6252ed64b846"
+      "size_bytes": 3033,
+      "sha256": "cfbba603f7a25cedbdbff287c71f939a15a7f9b9939f71ba440c26164f1b3335"
     },
     {
       "path": "COMPREHENSIVE_AUDIT_1.2.3.md",
@@ -276,9 +286,14 @@
       "sha256": "5e91b750403273b32d7dcc65428844156b895d95ce7b8dde736120b8f4b9d13d"
     },
     {
+      "path": "CORENEXT_0.5.0_MANAGER_RESPONSIVENESS_REPORT.md",
+      "size_bytes": 4475,
+      "sha256": "9c4e3484ab76fcfa2ab6ceef09a5dfb03521a94b72f841f232826afce3b6b3db"
+    },
+    {
       "path": "DEVICE_VALIDATION_PLAN.md",
-      "size_bytes": 8176,
-      "sha256": "dcfed03e5c206a2d6f0006a985b94d1aff22320603058bc840f1a61af07bfb8e"
+      "size_bytes": 8177,
+      "sha256": "51d5da24165170498c78bea0aaf76fb5c23f5c38306ee3edfbfb06af337614c6"
     },
     {
       "path": "FINAL_RELEASE_VALIDATION_1.2.3.md",
@@ -292,8 +307,8 @@
     },
     {
       "path": "KernelSUModuleSource/CHANGELOG.md",
-      "size_bytes": 4507,
-      "sha256": "9f3b1dd22f0fe699f6fdd7ccb7e72631155a22ff27f5b33c4c634a476a66db5e"
+      "size_bytes": 5323,
+      "sha256": "b31772fededca1bd9a7b60a567a08fe29a9c5695f2cb1fa8e2fe1f32ff90a347"
     },
     {
       "path": "KernelSUModuleSource/CHANGELOG_HISTORY_BEFORE_RENUMBER.md",
@@ -307,8 +322,8 @@
     },
     {
       "path": "KernelSUModuleSource/README.md",
-      "size_bytes": 7687,
-      "sha256": "1d0eceb3a152507f659e9d64f258247db152c5418a3a9c09a8e21a070180a33d"
+      "size_bytes": 8929,
+      "sha256": "89e4ef94b760ddc2a1a947cc0704b069bc30f09bfb0d5ed43789e83dda7babe6"
     },
     {
       "path": "KernelSUModuleSource/THIRD_PARTY_NOTICES.md",
@@ -327,18 +342,18 @@
     },
     {
       "path": "KernelSUModuleSource/bin/hanni-core-next",
-      "size_bytes": 482800,
-      "sha256": "b92e7aeeb67305f3399a54340d61f4a8eb9fa319763f590bb2a65a80c0315fa8"
+      "size_bytes": 485056,
+      "sha256": "2e8de091b2d90542f8f8f65c47010aa0a00758dd436f9c4ce72e4d1ef5ae9b54"
     },
     {
       "path": "KernelSUModuleSource/build-core-next-termux.sh",
-      "size_bytes": 2665,
-      "sha256": "c650389b0dce964b5423cd2a664588b6d05f3abf6fcc43f2221d769f0c93f351"
+      "size_bytes": 2654,
+      "sha256": "0e653e4395c12c1dc7ec0463e4a2f2c9ae05732d5def28ae8f94f3ae92c158e5"
     },
     {
       "path": "KernelSUModuleSource/common.sh",
-      "size_bytes": 417611,
-      "sha256": "3f3148ad885acc316699a54094f5e5b463419de3f2381d03e3c3ee36b559e38d"
+      "size_bytes": 422583,
+      "sha256": "f44e0c8ba1ac2411acc26b5cc284233eea3846ec5d834363f1192f24e8cbb413"
     },
     {
       "path": "KernelSUModuleSource/companion/appui/flower-pattern.svg",
@@ -352,8 +367,8 @@
     },
     {
       "path": "KernelSUModuleSource/companion/appui/index.html",
-      "size_bytes": 356067,
-      "sha256": "1c40e1408175ab1a7ae96ae15335fd881f959d4fbcc1ad3afbecab68bc0a8e78"
+      "size_bytes": 351451,
+      "sha256": "7386f28f38624032217b19a0b5e73482fd6edcae1d9ca6f96d910e6cc3caa986"
     },
     {
       "path": "KernelSUModuleSource/companion/appui/mascot-banner.webp",
@@ -372,43 +387,43 @@
     },
     {
       "path": "KernelSUModuleSource/companion/manager_notification_bridge.sh",
-      "size_bytes": 6528,
-      "sha256": "7d3e29a8fab7d74bbc51a716f32f5e4aad0c40309e9c8e2dbdac0bfeea5b1dff"
+      "size_bytes": 7272,
+      "sha256": "1f48ec5e1676dfac5a279ebd0798ba6d1eea1dd616aada554cd0db29645a7662"
     },
     {
       "path": "KernelSUModuleSource/companion/root_bridge.sh",
-      "size_bytes": 19482,
-      "sha256": "03b2ea8f9e74aa40345e9fac99fffaf2289e03d0a798d73b18b59c27d2f10eee"
+      "size_bytes": 19611,
+      "sha256": "00d0804bf5e2b74e806c184ddd0c262613a5cbe8a559d5d770510045cb62e69b"
     },
     {
       "path": "KernelSUModuleSource/config.conf",
-      "size_bytes": 3643,
-      "sha256": "04652b0f7ef749466d76c35ed5c2603f8c013a97a87a8f434443498f3c4cc30e"
+      "size_bytes": 3747,
+      "sha256": "48a0654f96ad49c46a215ef00772917db99fbc26932c9cb4745025d76023a4bf"
     },
     {
       "path": "KernelSUModuleSource/core-next/Cargo.lock",
       "size_bytes": 159,
-      "sha256": "43b2b88b716ff6f23edc00f8284e117b22e5d43f57e07e770bcd2846fa973bdc"
+      "sha256": "21f7bd8762afc5c6faac08f419d663b0d6e6bb08c3d2e62b2f2573ec04e0f50f"
     },
     {
       "path": "KernelSUModuleSource/core-next/Cargo.toml",
       "size_bytes": 338,
-      "sha256": "68e9793ff852de1d9532decb9f0e20a654b872eac7fd4eae540d61aefdba70aa"
+      "sha256": "94e3eace5f392890303cda0d49100bd5dfb0c2eef1f2f3e8b96b55c41005cb4d"
     },
     {
       "path": "KernelSUModuleSource/core-next/src/ai.rs",
-      "size_bytes": 30201,
-      "sha256": "bbc4db90d78899808eba7b8736169bf0e4259ed2ea867f92e85249246494592b"
+      "size_bytes": 34099,
+      "sha256": "cac7ed943542fef0fbe3fc19490b4c9107b2c3d69401858718e10bf264918ff1"
     },
     {
       "path": "KernelSUModuleSource/core-next/src/main.rs",
-      "size_bytes": 44606,
-      "sha256": "a500544bebec59d005923606211669a29da0c6b09b5f66b724668772269cae0a"
+      "size_bytes": 46033,
+      "sha256": "2bd5353b066e3cbb177c9137d1d809b12df1d2d20e604be4578bd59465e7071e"
     },
     {
       "path": "KernelSUModuleSource/core-supervisor.sh",
-      "size_bytes": 34960,
-      "sha256": "a250efeb847d4db6c7c2790f712bea24726f32401ee6239174fc0d8849ca943c"
+      "size_bytes": 35355,
+      "sha256": "ca1a6dc567d1fd6f9d893962aca0f4479a565a52633b662e4fca80847b1c3fb6"
     },
     {
       "path": "KernelSUModuleSource/customize.sh",
@@ -447,8 +462,8 @@
     },
     {
       "path": "KernelSUModuleSource/manager-api.sh",
-      "size_bytes": 47184,
-      "sha256": "c90b30102dbe924c5fbcbc974cee79a9f3f2ab11c644a42d058456572d834071"
+      "size_bytes": 48185,
+      "sha256": "1a65ba0ca2e5400d124584002727dfd64b98170183ce43b78061bd021a74c8de"
     },
     {
       "path": "KernelSUModuleSource/module.prop",
@@ -463,7 +478,7 @@
     {
       "path": "KernelSUModuleSource/recommendations/GALE_DAILY_BALANCED.conf",
       "size_bytes": 1311,
-      "sha256": "6812a4b0418f6b261970d84282657493b88381f7d9db664112e98fe3587c1510"
+      "sha256": "e73707b7a2da6f6c7ca4f97ff86b90df2388889687ebc425b60ed5ad4f1d0370"
     },
     {
       "path": "KernelSUModuleSource/runtime-supervisor.sh",
@@ -482,13 +497,18 @@
     },
     {
       "path": "KernelSUModuleSource/watcher.sh",
-      "size_bytes": 28900,
-      "sha256": "ba650f4659e6ec6c98e727353fa99af1147d1a99e25b222dc032bea4f83eff4a"
+      "size_bytes": 35006,
+      "sha256": "ea2b734b5991eaa7cebf0b43c554df391a7048e124f5467950e6b138549156bc"
     },
     {
       "path": "PATCH_AND_VALIDATION_REPORT_2026-11-24.md",
       "size_bytes": 5077,
       "sha256": "40a4b737c1733793081c8d9f89370b350bf7c04f56699248ac9d8fb8390e44a6"
+    },
+    {
+      "path": "PATCH_NOTES_API211_PERFORMANCE.md",
+      "size_bytes": 7142,
+      "sha256": "738ea356aad3d697b18153823a63155df02074daa6a6bc7744aebe66a58f3760"
     },
     {
       "path": "PATCH_NOTES_AUDIT_FIX_1.2.3.md",
@@ -502,8 +522,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 9412,
-      "sha256": "643d846d0c67ddd6d7cf8b5661abca7e2e28e2d4fdd9039a9f70b37fde2ba75d"
+      "size_bytes": 9474,
+      "sha256": "4b07500c350ae00cdab5b92ed5c396056527878a7b16bc7f91d9ca18e5050380"
     },
     {
       "path": "RECOMMENDED_SETTINGS.md",
@@ -523,7 +543,12 @@
     {
       "path": "recommendations/GALE_DAILY_BALANCED.conf",
       "size_bytes": 1311,
-      "sha256": "6812a4b0418f6b261970d84282657493b88381f7d9db664112e98fe3587c1510"
+      "sha256": "e73707b7a2da6f6c7ca4f97ff86b90df2388889687ebc425b60ed5ad4f1d0370"
+    },
+    {
+      "path": "tools/build-core-next-ci.sh",
+      "size_bytes": 2485,
+      "sha256": "75cb4dabee2602f669916de05d88ca31d05d1d2f6f3ee6e525eb422871b01fdf"
     },
     {
       "path": "tools/build-termux-debug.sh",
@@ -532,13 +557,13 @@
     },
     {
       "path": "tools/build-termux-release.sh",
-      "size_bytes": 3851,
-      "sha256": "219154a2ff1c25ab9eddaa15525bf951823daa6f518a4a112691fbff22dd02b6"
+      "size_bytes": 4118,
+      "sha256": "47d862a16cf71c5413f14fa8a9342923cc3c78ca47fe213df6c3a71d8ba244c6"
     },
     {
       "path": "tools/package_kernelsu_module.py",
-      "size_bytes": 16024,
-      "sha256": "1402db99574782171de024b82428dc34f2750bb911da40f0b1ded7f6d3065538"
+      "size_bytes": 17302,
+      "sha256": "bcd9848442ef9761a33b89c022424f3769bd810e68f48e101c00c5d7fe2280ce"
     },
     {
       "path": "tools/test_azenith_manager_architecture.sh",
@@ -547,13 +572,13 @@
     },
     {
       "path": "tools/test_azenith_per_app_policy.sh",
-      "size_bytes": 4910,
-      "sha256": "76d4b3c5211cd1818bba1a022c319c34451bd1a131ff22ed5437fcbe76c62e60"
+      "size_bytes": 3835,
+      "sha256": "7ef5d9826b7f9e16b34c89055e31f829268cc385908aeb648d82514d5ad118e4"
     },
     {
       "path": "tools/test_background_toast_bridge.sh",
-      "size_bytes": 5683,
-      "sha256": "4bbd0eee2c87bc036e4229232b2a201fff39c6a2cb5ed34cdb10f88134afc337"
+      "size_bytes": 5638,
+      "sha256": "c26ade8c2f67a3e164bfb448995e05e6336a13fbee02773a02ebe4c686b31775"
     },
     {
       "path": "tools/test_build_gradle_compatibility.sh",
@@ -567,13 +592,18 @@
     },
     {
       "path": "tools/test_core_event_bridge.sh",
-      "size_bytes": 3314,
-      "sha256": "b630bcf0ac046c8a9036e9770466879e590ae0a534b543af0febd588f1cbbc6a"
+      "size_bytes": 3158,
+      "sha256": "70423f0d5c9fca7b36035a5080e1f159c1bc1511af24b6abc4ec15f76a8b6396"
     },
     {
       "path": "tools/test_core_legacy_quarantine.sh",
       "size_bytes": 1499,
-      "sha256": "44610867117dcdfc22fb03d36b36de1fd1e6b1c73b2b1b0465371ab06f8144d4"
+      "sha256": "c85c766ea6a3ea20ddb2efb8ac46962edba4a91d3db34024bd441d9ed893858e"
+    },
+    {
+      "path": "tools/test_core_v05_responsiveness.sh",
+      "size_bytes": 2663,
+      "sha256": "86b0b2491c9c197aec0daff247307919d642ce0c158f7d03e33cf10052bd42a0"
     },
     {
       "path": "tools/test_current_release_metadata.sh",
@@ -592,13 +622,23 @@
     },
     {
       "path": "tools/test_game_detection_integration.sh",
-      "size_bytes": 4862,
-      "sha256": "062506ed479a373198b4b832e62f9d4b840aeda18f3f7544ebff1b7cd3075b20"
+      "size_bytes": 7031,
+      "sha256": "b10cb35e73ecabdd6d55fabe16c267ba19476426ad3b3096d2d87b5da41fcb1f"
     },
     {
       "path": "tools/test_game_detection_speed.sh",
-      "size_bytes": 5135,
-      "sha256": "b80afe70e18f9914467ebdba54aff4bee495d711a979293a475d5b04a7fae0de"
+      "size_bytes": 5374,
+      "sha256": "2fc0d270c4bf46e5048c30987c89a91e2d16f1c36a7c94fc2b0d7b381acc054e"
+    },
+    {
+      "path": "tools/test_game_transition_toast_policy.sh",
+      "size_bytes": 5723,
+      "sha256": "e44b306eceadc57de7e5a5d7d2ca472cee4587bc89df4d103d6161945dc41fed"
+    },
+    {
+      "path": "tools/test_hannigo_manual_game_mode.sh",
+      "size_bytes": 2439,
+      "sha256": "33d5328df995135a458a9d18acdd6a05ed91a98e5a8b842620dc611b53cdd237"
     },
     {
       "path": "tools/test_hannimemory_apply_truth.sh",
@@ -667,8 +707,13 @@
     },
     {
       "path": "tools/test_package_contract.sh",
-      "size_bytes": 4257,
-      "sha256": "da91e47e3ad4d478b681884d05edf20c33bb00b766037a7cc38da53bd633b6e5"
+      "size_bytes": 5656,
+      "sha256": "2ef4b3ae667022d0d6d2bd14679ba778b86f480232d65d59751c8e8292fdb1b7"
+    },
+    {
+      "path": "tools/test_performance_dynamic_governor.sh",
+      "size_bytes": 2590,
+      "sha256": "d640d2d7227b5dbb5c10f5c5e69c67f0a7d811f9d86263f5d7183cb7f1a13679"
     },
     {
       "path": "tools/test_profile_balance_multitasking_merge.sh",
@@ -683,7 +728,7 @@
     {
       "path": "tools/test_recommended_settings_migration.sh",
       "size_bytes": 2525,
-      "sha256": "244ea329a88577e342025e00d0984d5cc5727b9fb404d0d3baa7adc08a479475"
+      "sha256": "847fcf5aec3cc08426f9382b6fb21519b511d24de62ecff0b01cee79b7d293cc"
     },
     {
       "path": "tools/test_release_build_contract.sh",
@@ -707,13 +752,13 @@
     },
     {
       "path": "tools/test_status_auto_refresh.sh",
-      "size_bytes": 2196,
-      "sha256": "13d852e6bd243f69828b0f6f2525ee72282a76e59432cd7d4726c0ab17bcf458"
+      "size_bytes": 2199,
+      "sha256": "3e0bcc562e7ef8cc848de1c8cdf510ed2aa9290371cd2b07837fe0efe3ae574d"
     },
     {
       "path": "tools/test_toast_intent_policy.sh",
-      "size_bytes": 5128,
-      "sha256": "5ef19561144141a37bbf6cec4adaa8e0d3839b2d96c83aa33405a70d382b8f93"
+      "size_bytes": 5635,
+      "sha256": "e14abdc68207e2bd10edb389fb195d3f4e658f3c9e06963caf920bfecb29b023"
     },
     {
       "path": "tools/test_ui_runtime_truth.sh",
@@ -721,14 +766,34 @@
       "sha256": "9712392cd62133359985648cfed96207113c602f966adea987a36ad3bfa9fd4a"
     },
     {
+      "path": "tools/test_webview_javascript_syntax.sh",
+      "size_bytes": 912,
+      "sha256": "d61000377c62328ca871e4f3c4d398716326224eacd85fbf54f635bd34353ab2"
+    },
+    {
+      "path": "tools/test_wifi_scan_throttle_preference.sh",
+      "size_bytes": 3571,
+      "sha256": "8ce9408e655ebb866e4b5236912e79cd12bbe79409463d2717b117e2e9b7c8cb"
+    },
+    {
+      "path": "tools/test_workload_governor_split.sh",
+      "size_bytes": 2249,
+      "sha256": "8a870bc829db8e8f7abef8f62670883d06f506918cb6afc1578ab95192b756dc"
+    },
+    {
+      "path": "tools/test_workload_proc_fallback.sh",
+      "size_bytes": 3608,
+      "sha256": "052bcbd9cf7be104187ec1a5de32cda6d4b9d5cc9244ac4df957c39eef355ad2"
+    },
+    {
       "path": "tools/update_source_manifest.py",
-      "size_bytes": 3492,
-      "sha256": "30cffea921003e8f0bb087b14e4c810c197e04c6366220dfba376e01ad592e9c"
+      "size_bytes": 3502,
+      "sha256": "20cf2067fee1cc597eac6c040c7658676a415026a77b22fb74dd50f9e829043a"
     },
     {
       "path": "tools/validate_manager_module_sync.py",
-      "size_bytes": 40641,
-      "sha256": "95caac8c19c0e468d23b29f6881be0a0cd59f20f4b8077cf667def3ef43661a6"
+      "size_bytes": 42660,
+      "sha256": "7f95745276474cef81b2155a1f2a6978a31c466dbc2a4df2dc91748f5f00ae01"
     },
     {
       "path": "tools/validate_release_signing.py",

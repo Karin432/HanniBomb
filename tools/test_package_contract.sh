@@ -4,6 +4,21 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/hanni-integrated-package.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 mkdir -p "$TMP/bin"
+python3 - "$TMP/bin/hanni-core-next" <<'PYBIN'
+from pathlib import Path
+import struct, sys
+p = Path(sys.argv[1])
+b = bytearray(256)
+b[:4] = b"\x7fELF"
+b[4:7] = bytes((2, 1, 1))
+struct.pack_into("<H", b, 16, 3)
+struct.pack_into("<H", b, 18, 183)
+struct.pack_into("<I", b, 20, 1)
+marker = b"hanni-core/0.5.0-next"
+b[64:64 + len(marker)] = marker
+p.write_bytes(b)
+p.chmod(0o755)
+PYBIN
 cat > "$TMP/bin/apksigner" <<'STUB'
 #!/bin/sh
 # TEST FIXTURE ONLY: this stub accepts the command and does not verify APK signatures.
@@ -11,6 +26,17 @@ cat > "$TMP/bin/apksigner" <<'STUB'
 exit 0
 STUB
 chmod 0755 "$TMP/bin/apksigner"
+python3 - "$TMP/bin/hanni-core-next-stale" <<'PYSTALE'
+from pathlib import Path
+import struct, sys
+p = Path(sys.argv[1])
+b = bytearray(256)
+b[:4] = b"\x7fELF"; b[4:7] = bytes((2, 1, 1))
+struct.pack_into("<H", b, 16, 3); struct.pack_into("<H", b, 18, 183); struct.pack_into("<I", b, 20, 1)
+marker = b"hanni-core/0.4.0-next"
+b[64:64 + len(marker)] = marker
+p.write_bytes(b); p.chmod(0o755)
+PYSTALE
 python3 - "$ROOT" "$TMP" <<'PY'
 from pathlib import Path
 import os, struct, sys, zipfile
@@ -59,7 +85,13 @@ with zipfile.ZipFile(apk,'w',zipfile.ZIP_DEFLATED) as z:
 print(apk)
 PY
 APK="$TMP/release-test.apk"
-python3 "$ROOT/tools/package_kernelsu_module.py" --output "$TMP/module.zip" --apk "$APK" --apksigner "$TMP/bin/apksigner"
+python3 "$ROOT/tools/package_kernelsu_module.py" --output "$TMP/module.zip" --apk "$APK" --apksigner "$TMP/bin/apksigner" --core-next "$TMP/bin/hanni-core-next"
+if python3 "$ROOT/tools/package_kernelsu_module.py" --output "$TMP/stale-module.zip" --apk "$APK" --apksigner "$TMP/bin/apksigner" --core-next "$TMP/bin/hanni-core-next-stale" >"$TMP/stale-package.log" 2>&1; then
+    echo "FAIL: stale CoreNext binary was accepted by the packager" >&2
+    exit 1
+fi
+grep -q 'stale or mismatched CoreNext binary' "$TMP/stale-package.log" || { cat "$TMP/stale-package.log" >&2; exit 1; }
+echo "PASS: packager rejects stale CoreNext 0.4 binary"
 python3 - "$TMP/module.zip" "$APK" <<'PY'
 import hashlib, stat, struct, sys, zipfile
 path, apk=sys.argv[1:]
@@ -84,6 +116,7 @@ with zipfile.ZipFile(path) as z:
         b=z.read(name)
         assert b[:4] == b'\x7fELF' and b[4] == 2 and b[5] == 1
         assert struct.unpack_from('<H',b,18)[0] == 183, f'{name} is not AArch64'
+    assert b'hanni-core/0.5.0-next' in z.read('bin/hanni-core-next'), 'stale CoreNext binary was packaged'
     for item in z.infolist():
         mode=(item.external_attr >> 16) & 0xffff
         assert not (stat.S_IMODE(mode) & (stat.S_IWGRP | stat.S_IWOTH)), f'world-writable member: {item.filename}'

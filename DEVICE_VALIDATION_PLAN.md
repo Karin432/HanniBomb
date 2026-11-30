@@ -72,7 +72,7 @@ Android's explicit Force stop is outside the guarantee: Android can block a stop
 ## AZenith runtime / responsiveness patch (2026-11-25)
 1. Reboot after installing the paired API 211 module/Manager. Confirm `WATCHER=running` and `RUNTIME_SUPERVISOR=running` in Manager status.
 2. Open a non-game app, then swipe HanniBomb from Recents (do not use Force stop). Wait at least 10 seconds, launch a game, and verify Game Auto still detects it and selects temporary Performance.
-3. Reopen Manager and confirm the dashboard reflects the latest profile/feature state immediately, without waiting for the next 3-second periodic refresh.
+3. Reopen Manager and confirm the dashboard reflects the latest profile/feature state immediately, without waiting for the next 15-second periodic refresh.
 4. Select Performance while idle, then launch the same repeatable game workload. Compare FPS/frametime, CPU/SoC temperature and battery drain against the previous build. Do not treat a governor label alone as proof of higher FPS.
 5. Repeat with Battery Saver and high thermal load; confirm Safety Guard/thermal throttling remains authoritative and game exit restores the saved base profile.
 6. Separately test Android Settings → Force stop: no module claims to bypass this OS action. Relaunching Manager should restore its foreground relay and refresh its status.

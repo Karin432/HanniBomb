@@ -93,10 +93,22 @@ only when you also intend to remove its app data.
 ## AZenith-style runtime resilience & status refresh
 `runtime-supervisor.sh` runs as a separate root worker and restarts `watcher.sh` only when its PID/cmdline identity is missing or dead. It stops when the module receives `disable` or `remove`. This does not bypass Android Settings → Force stop and does not guarantee that ColorOS will keep the Manager's app-owned foreground relay alive under all OEM policies.
 
-The Manager requests a fresh RootBridge status on Android Activity resume and WebView page completion. Successful actions request an immediate authoritative read; a visible 3-second single-flight refresh remains as a safety net.
+The Manager requests a fresh RootBridge status on Android Activity resume and WebView page completion. Successful actions request an immediate authoritative read; a visible 15-second single-flight refresh remains as a safety net. Successful actions and Activity resume still refresh immediately; notification queue polling remains 2 seconds.
 
 ## 2026-11-27 remediation status
 - Notification OFF prunes queued feature events and permits only the final lifecycle confirmation through both RootBridge and the native background relay.
 - Core legacy execution/fallback is disabled; only validated CoreNext may launch, with Shell Engine remaining authoritative.
 - Release signing preflight validates all four required properties and a real non-empty keystore file before Gradle.
 - Run `python3 ../tools/validate_manager_module_sync.py` and every `../tools/test_*.sh` before creating a release. Device verification is still required.
+
+
+## CoreNext 0.5.0 responsiveness and multi-signal advisor
+
+- CoreNext transition events now update only the durable event journal; full sensor/PSI collection and learning persistence run on explicit SAMPLE ticks.
+- Telemetry collection reads battery, thermal zones, meminfo, load and PSI once per sample and serializes from the same cached snapshot.
+- Supervisor pauses CoreNext sensor sampling while a game is active; Shell Engine and its thermal guard remain authoritative.
+- The bounded local advisor combines normalized load, CPU PSI and IO PSI with EWMA context. It remains advisory and never writes governors, frequencies, GPU, thermal or sysfs controls.
+
+
+### CoreNext v0.5 binary provenance
+The source archive intentionally does not ship the stale v0.4 executable. `build-core-next-termux.sh` or `tools/build-core-next-ci.sh` must compile `hanni-core/0.5.0-next` for AArch64 Android and stage it at `bin/hanni-core-next`. The integrated packager rejects a missing, non-AArch64, or version-mismatched binary. Until the new binary is built, the module keeps the existing Shell Engine active and does not launch CoreNext.

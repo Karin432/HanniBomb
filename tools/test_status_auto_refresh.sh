@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 ui, mirror, main = (Path(p).read_text() for p in sys.argv[1:])
 checks = {
-    'status poll runs every three seconds while visible': 'const STATUS_AUTO_REFRESH_MS=3000;' in ui and 'setInterval(()=>{\n    if(canAutoRefreshStatus())refreshStatus();' in ui,
+    'status poll runs every fifteen seconds while visible': 'const STATUS_AUTO_REFRESH_MS=15000;' in ui and 'setInterval(()=>{\n    if(canAutoRefreshStatus())refreshStatus();' in ui,
     'status polling pauses during pending actions and input editing': "document.visibilityState!=='visible'||tcpApplyPending||pendingActionChannels.size>0" in ui and "active.tagName" in ui,
     'status refresh uses single-flight queue rather than overlapping root calls': 'if(statusRefreshInFlight){statusRefreshQueued=true;return;}' in ui,
     'automatic status refresh starts on Manager bootstrap': 'setDot(bridgeReady,null);startAutomaticStatusRefresh();' in ui,

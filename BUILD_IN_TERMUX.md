@@ -21,10 +21,10 @@ KernelSU module ZIP.
 The release keystore for this project is kept locally at:
 
 ```sh
-$HOME/.android/hannibomb-release.jks
+$HOME/.keys/hannibomb/hannibomb-release.jks
 ```
 
-The corresponding `AndroidProject/keystore.properties` file must already exist,
+This is the keystore created for the current API211 release workflow. The corresponding `AndroidProject/keystore.properties` file must already exist,
 contain non-empty `storeFile`, `storePassword`, `keyAlias`, and `keyPassword`
 values, and point to the existing keystore. Keep it private with mode `600`.
 `tools/validate_release_signing.py` rejects placeholders and missing keystores

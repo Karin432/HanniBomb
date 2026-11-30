@@ -22,7 +22,7 @@ old_copy=$(cat "$CONFIG")
 hanni_apply_recommended_settings_once || { echo "FAIL: safe recommendations migration returned failure"; exit 1; }
 [ -f "$CONFIG.pre-recommended-v1.bak" ] || { echo "FAIL: original config backup missing"; exit 1; }
 [ "$(cat "$CONFIG.pre-recommended-v1.bak")" = "$old_copy" ] || { echo "FAIL: original config backup differs"; exit 1; }
-for pair in 'MODE=hybrid' 'PROFILE=balanced' 'AI_ADAPTIVE=1' 'ENABLE_GOVERNOR_CONTROL=1' 'ENABLE_GPU_ADAPTIVE=0' 'ENABLE_MEMORY_CONTROLLER=0' 'ENABLE_MEMORY_WHITELIST=0' 'ENABLE_GAME_AUTO_PROFILE=1' 'GAME_AUTO_DETECT_ALL=1' 'ENABLE_NOTIFICATIONS=1' 'ENABLE_CONFLICT_PROTECTION=1' 'ENABLE_DSCP=0' 'ENABLE_TC_SHAPING=0' 'NETWORK_PRESET=balanced'; do
+for pair in 'MODE=hybrid' 'PROFILE=balanced' 'AI_ADAPTIVE=1' 'ENABLE_GOVERNOR_CONTROL=1' 'ENABLE_GPU_ADAPTIVE=1' 'ENABLE_MEMORY_CONTROLLER=0' 'ENABLE_MEMORY_WHITELIST=0' 'ENABLE_GAME_AUTO_PROFILE=1' 'GAME_AUTO_DETECT_ALL=1' 'ENABLE_NOTIFICATIONS=1' 'ENABLE_CONFLICT_PROTECTION=1' 'ENABLE_DSCP=0' 'ENABLE_TC_SHAPING=0' 'NETWORK_PRESET=balanced'; do
   grep -Fxq "$pair" "$CONFIG" || { echo "FAIL: recommended value missing: $pair"; exit 1; }
 done
 grep -Fxq 'GAME_PACKAGES=com.example.customgame' "$CONFIG" || { echo "FAIL: user's game package list was not preserved"; exit 1; }

@@ -15,15 +15,62 @@ notify_game_session_once() {
   if [ "$_hgn_old_pkg" = "$_hgn_pkg" ] && [ "$_hgn_old_boot" = "$_hgn_boot" ]; then
     return 0
   fi
+  # A persistent sequence makes two launches of the same game within one
+  # second distinct; time/PID alone is not sufficient for repeated sessions.
+  _hgn_seq_file="$DATA_DIR/game_notification_sequence.state"
+  _hgn_seq=$(cat "$_hgn_seq_file" 2>/dev/null)
+  case "$_hgn_seq" in ''|*[!0-9]*) _hgn_seq=0 ;; esac
+  _hgn_seq=$((_hgn_seq + 1))
+  [ "$_hgn_seq" -le 999999999 ] 2>/dev/null || _hgn_seq=1
+  _hgn_epoch=$(date +%s 2>/dev/null); case "$_hgn_epoch" in ''|*[!0-9]*) _hgn_epoch=0 ;; esac
+  _hgn_session="${_hgn_epoch}${_hgn_seq}"
+  _hgn_old_session=$(sed -n '3p' "$_hgn_file" 2>/dev/null)
+  [ "$_hgn_session" != "$_hgn_old_session" ] || { _hgn_seq=$((_hgn_seq + 1)); _hgn_session="${_hgn_epoch}${_hgn_seq}"; }
+  _hgn_seq_tmp="$_hgn_seq_file.tmp.$$"
   _hgn_tmp="$_hgn_file.tmp.$$"
-  if printf '%s\n%s\n' "$_hgn_pkg" "$_hgn_boot" > "$_hgn_tmp" &&
+  if ! printf '%s\n' "$_hgn_seq" > "$_hgn_seq_tmp" || ! chmod 600 "$_hgn_seq_tmp" 2>/dev/null || ! mv -f "$_hgn_seq_tmp" "$_hgn_seq_file" 2>/dev/null; then
+    rm -f "$_hgn_seq_tmp"; log "game notification sequence could not be committed"; return 1
+  fi
+  if printf '%s\n%s\n%s\n' "$_hgn_pkg" "$_hgn_boot" "$_hgn_session" > "$_hgn_tmp" &&
      chmod 600 "$_hgn_tmp" 2>/dev/null && mv -f "$_hgn_tmp" "$_hgn_file" 2>/dev/null; then
-    notify_event_async "$_hgn_message" hannibomb-game "$_hgn_title" 0 1 >/dev/null 2>&1 || :
+    rm -f "$DATA_DIR/game_exit_latched.state"
+    notify_event_async "Game $_hgn_pkg terdeteksi · Hanni mengaktifkan Performance." hannibomb-game "HanniBomb · Game Mode" 0 game_enter >/dev/null 2>&1 || :
     return 0
   fi
   rm -f "$_hgn_tmp"
   log "game notification session marker could not be written for $_hgn_pkg"
   return 1
+}
+
+# One game-exit Toast per completed foreground session. A latch prevents repeats
+# while recovery journals are retried on subsequent watcher iterations.
+notify_game_session_exit_once() {
+  _hgx_pkg=${1:-unknown}
+  load_config
+  case "$_hgx_pkg" in ''|*[!A-Za-z0-9.]*|*..*|.*|*.) _hgx_pkg=unknown ;; esac
+  _hgx_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); [ -n "$_hgx_boot" ] || _hgx_boot=unknown
+  _hgx_session=$(sed -n '3p' "$DATA_DIR/game_notification_session.state" 2>/dev/null)
+  case "$_hgx_session" in ''|*[!0-9]*)
+    _hgx_old_pkg=$(sed -n '1p' "$DATA_DIR/game_exit_latched.state" 2>/dev/null)
+    _hgx_old_boot=$(sed -n '2p' "$DATA_DIR/game_exit_latched.state" 2>/dev/null)
+    _hgx_session=$(sed -n '3p' "$DATA_DIR/game_exit_latched.state" 2>/dev/null)
+    if [ "$_hgx_old_pkg" != "$_hgx_pkg" ] || [ "$_hgx_old_boot" != "$_hgx_boot" ] || [ -z "$_hgx_session" ]; then _hgx_session=$(date +%s 2>/dev/null); fi
+    ;;
+  esac
+  case "$_hgx_session" in ''|*[!0-9]*) _hgx_session=0 ;; esac
+  _hgx_exit_file="$DATA_DIR/game_notification_exit.state"
+  [ "$(sed -n '1p' "$_hgx_exit_file" 2>/dev/null)" = "$_hgx_pkg" ] &&
+  [ "$(sed -n '2p' "$_hgx_exit_file" 2>/dev/null)" = "$_hgx_boot" ] &&
+  [ "$(sed -n '3p' "$_hgx_exit_file" 2>/dev/null)" = "$_hgx_session" ] && return 0
+  _hgx_tmp="$_hgx_exit_file.tmp.$$"
+  if ! printf '%s\n%s\n%s\n' "$_hgx_pkg" "$_hgx_boot" "$_hgx_session" > "$_hgx_tmp" ||
+     ! chmod 600 "$_hgx_tmp" 2>/dev/null || ! mv -f "$_hgx_tmp" "$_hgx_exit_file" 2>/dev/null; then
+    rm -f "$_hgx_tmp"; log "game-exit Toast latch could not be committed"; return 1
+  fi
+  printf '%s\n%s\n%s\n' "$_hgx_pkg" "$_hgx_boot" "$_hgx_session" > "$DATA_DIR/game_exit_latched.state.tmp.$$" 2>/dev/null &&
+    chmod 600 "$DATA_DIR/game_exit_latched.state.tmp.$$" 2>/dev/null && mv -f "$DATA_DIR/game_exit_latched.state.tmp.$$" "$DATA_DIR/game_exit_latched.state" 2>/dev/null || rm -f "$DATA_DIR/game_exit_latched.state.tmp.$$"
+  [ "$ENABLE_NOTIFICATIONS" = 1 ] && notify_event_async "Game $_hgx_pkg selesai · Hanni memulihkan profil." hannibomb-game "HanniBomb · Game selesai" 0 game_exit >/dev/null 2>&1 || :
+  return 0
 }
 
 umask 077
@@ -151,17 +198,23 @@ trap "watcher_cleanup" EXIT
 if ! watcher_acquire_lock; then
   exit 0
 fi
-log "watcher started (3-second Game Auto discovery cadence; activity snapshot first, WindowManager and ActivityTaskManager as fallbacks; 30-second idle fallback when Game Auto is OFF; 60-second opt-in cache threshold check; cached sensors; no CPU/GPU frequency polling)"
+log "watcher started (2-second Game Auto discovery cadence; activity snapshot first, WindowManager and ActivityTaskManager as fallbacks; 30-second idle fallback when Game Auto is OFF; 60-second opt-in cache threshold check; cached sensors; no CPU/GPU frequency polling)"
 hanni_apply_recommended_settings_once || log "recommended settings baseline not applied; existing config remains active"
+hanni_migrate_sustained_performance_governor || log "sustained Performance governor migration could not complete; saved configuration preserved"
 watcher_write_heartbeat || log "watcher heartbeat initialization failed"
 thermal_elapsed=0
 governor_reconcile_elapsed=0
 conflict_scan_elapsed=0
 cache_elapsed=0
 memory_elapsed=0
+workload_elapsed=0
+heartbeat_elapsed=0
 last_event_game=
 last_event_network=
 last_game_heartbeat=0
+last_tcp_watch=0
+last_network_probe=0
+gpu_retry_stamp="$DATA_DIR/gpu_game_apply.retry"
 core_game_state_synced=0
 
 foreground_package_candidates() {
@@ -225,14 +278,16 @@ while :; do
   fi
   hanni_write_game_detection_state "$fg_candidates" "$current_event_game" || log "game detection diagnostic snapshot could not be updated"
   hanni_write_game_active_state "$current_event_game" || log "game detector state snapshot could not be updated"
-  game_user_hold_active=0
-  if [ -n "$current_event_game" ] && hanni_game_user_hold_matches "$current_event_game"; then
-    game_user_hold_active=1
-  elif [ -f "$GAME_USER_HOLD_STATE" ]; then
-    # A different foreground game or a stale boot invalidates the old user's hold.
-    rm -f "$GAME_USER_HOLD_STATE"
+  # Legacy per-game user holds are retired: detected games always use Performance.
+  [ ! -f "$GAME_USER_HOLD_STATE" ] || rm -f "$GAME_USER_HOLD_STATE"
+  network_probe_now=$(date +%s 2>/dev/null)
+  case "$network_probe_now" in ''|*[!0-9]*) network_probe_now=0 ;; esac
+  if [ "$last_network_probe" = 0 ] || [ "$network_probe_now" -ge "$last_network_probe" ] 2>/dev/null && [ $((network_probe_now - last_network_probe)) -ge 15 ] 2>/dev/null; then
+    current_event_network=$(core_network_event_state)
+    last_network_probe=$network_probe_now
+  else
+    current_event_network=$last_event_network
   fi
-  current_event_network=$(core_network_event_state)
   if [ "$current_event_network" != "$last_event_network" ]; then
     if hanni_core_notify_event NETWORK_CHANGE "$current_event_network"; then
       notify_feature_transition "Koneksi jaringan berubah: $current_event_network." hannibomb-network "HanniBomb · Koneksi"
@@ -281,25 +336,42 @@ while :; do
     last_game_heartbeat=0
   fi
   if [ "$ENABLE_GAME_AUTO_PROFILE" = 1 ]; then
+    if [ -n "$current_event_game" ] && [ -f "$GAME_OVERRIDE" ]; then
+      _hgs_notice_pkg=$(sed -n '1p' "$DATA_DIR/game_notification_session.state" 2>/dev/null)
+      _hgs_notice_boot=$(sed -n '2p' "$DATA_DIR/game_notification_session.state" 2>/dev/null)
+      _hgs_live_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+      if [ -n "$_hgs_notice_pkg" ] && [ "$_hgs_notice_pkg" != "$current_event_game" ] && [ "$_hgs_notice_boot" = "$_hgs_live_boot" ]; then
+        notify_game_session_exit_once "$_hgs_notice_pkg"
+        rm -f "$DATA_DIR/game_notification_session.state"
+      fi
+      _hgs_go_pkg=$(sed -n 's/^PACKAGE=//p' "$HANNI_GO_GAME_MODE_STATE" 2>/dev/null | head -n 1)
+      if [ -n "$_hgs_go_pkg" ] && [ "$_hgs_go_pkg" != "$current_event_game" ]; then
+        hanni_go_game_mode_restore game-switch >> "$LOG" 2>&1 || log "previous game's Android Game Mode restore pending; journal retained and no new per-game Game Mode write will overwrite it"
+        [ -f "$HANNI_GO_GAME_MODE_STATE" ] || rm -f "$DATA_DIR/hanni_go_game_mode_attempt"
+      fi
+    fi
     if [ -n "$current_event_game" ]; then
       # End any non-game adaptive governor boost before handing this session to
       # Android/OEM GameManager/PowerHAL. The helper compare-restores Hanni's
       # journaled value and preserves external owner changes.
-      hanni_workload_game_handoff >> "$LOG" 2>&1 || log "workload handoff recovery reported an error; journal retained when ownership is uncertain"
+      if [ ! -f "$GAME_OVERRIDE" ]; then
+        hanni_workload_game_handoff >> "$LOG" 2>&1 || log "workload handoff recovery reported an error; journal retained when ownership is uncertain"
+      fi
+      _hga_active_profile=performance
       if [ -f "$GAME_OVERRIDE" ]; then
-        _hga_active_profile=$(sed -n '4p' "$GAME_OVERRIDE" 2>/dev/null)
-      else
-        _hga_active_profile=$(hanni_game_app_profile_get "$current_event_game")
+        _hga_saved_target=$(sed -n '4p' "$GAME_OVERRIDE" 2>/dev/null)
+        if [ "$_hga_saved_target" != performance ]; then
+          _hga_tmp="$GAME_OVERRIDE.tmp.$$"
+          if [ "$(wc -l < "$GAME_OVERRIDE" 2>/dev/null)" -ge 3 ] && { sed -n '1,3p' "$GAME_OVERRIDE"; printf 'performance\n'; } > "$_hga_tmp" && chmod 600 "$_hga_tmp" 2>/dev/null && mv -f "$_hga_tmp" "$GAME_OVERRIDE" 2>/dev/null; then
+            log "migrated legacy per-game target to mandatory Performance for $current_event_game"
+          else
+            rm -f "$_hga_tmp"
+            log "could not safely migrate an old game journal; retaining it for recovery and retry"
+          fi
+        fi
       fi
-      case "$_hga_active_profile" in performance|balanced|battery) ;; *) _hga_active_profile=performance ;; esac
-      if [ "$game_user_hold_active" = 1 ] || [ "$_hga_active_profile" != performance ]; then
-        unset HANNIBOMB_AUTO_GAME_SESSION
-      else
-        HANNIBOMB_AUTO_GAME_SESSION=1; export HANNIBOMB_AUTO_GAME_SESSION
-      fi
-      if [ "$game_user_hold_active" = 1 ]; then
-        log "honoring explicit in-game user profile selection for $current_event_game; Game Auto Performance promotion held until game exit"
-      elif [ ! -f "$GAME_OVERRIDE" ]; then
+      HANNIBOMB_AUTO_GAME_SESSION=1; export HANNIBOMB_AUTO_GAME_SESSION
+      if [ ! -f "$GAME_OVERRIDE" ]; then
         load_config
         case "$MODE" in
           manual|hybrid)
@@ -308,7 +380,7 @@ while :; do
             # Hybrid return when the foreground game exits.
             game_old_mode=$MODE
             game_old_profile=$PROFILE
-            game_target_profile=$(hanni_game_app_profile_get "$current_event_game")
+            game_target_profile=$(hanni_game_profile_target)
             game_tmp="$GAME_OVERRIDE.tmp.$$"
             if ! printf '%s\n%s\n%s\n%s\n' "$game_old_mode" "$game_old_profile" "$AI_ADAPTIVE" "$game_target_profile" > "$game_tmp" ||
                ! chmod 600 "$game_tmp" 2>/dev/null ||
@@ -318,20 +390,12 @@ while :; do
             else
               # Hybrid's optional network and Android Game Mode integrations
               # must capture their original state before MODE changes to manual.
-              if [ "$game_old_mode" = hybrid ]; then
-                if [ "$game_target_profile" = performance ]; then
-                  begin_game_network_override || log "AI TCP game override could not start; leaving TCP as-is"
-                  if [ "$game_target_profile" = performance ]; then
-                  hanni_go_game_mode_apply_cached "$fg" >> "$LOG" 2>&1 || :
-                else
-                  hanni_go_game_mode_restore per-app-non-performance >> "$LOG" 2>&1 || :
-                fi
-                else
-                  hanni_go_game_mode_restore per-app-non-performance >> "$LOG" 2>&1 || :
-                fi
-              else
-                hanni_go_game_mode_restore manual-profile >> "$LOG" 2>&1 || log "HanniGO Game Mode restore pending because pre-game mode is manual"
+              if [ "$game_old_mode" = hybrid ] && [ "$game_target_profile" = performance ]; then
+                begin_game_network_override || log "AI TCP game override could not start; leaving TCP as-is"
               fi
+              # Always request Android PERFORMANCE mode for the detected game,
+              # independent of whether the pre-game Hanni profile was Manual or Hybrid.
+              hanni_go_game_mode_apply_cached "$fg" >> "$LOG" 2>&1 || log "Android Game Mode PERFORMANCE unavailable; Hanni CPU/GPU guarded fallback remains active"
 
               log "configured game detected in foreground: $fg; switching temporarily to manual $game_target_profile (saved $game_old_mode/$game_old_profile)"
               date +%s > "$GAME_PROFILE_RETRY_STATE.tmp.$$" 2>/dev/null && chmod 600 "$GAME_PROFILE_RETRY_STATE.tmp.$$" 2>/dev/null && mv -f "$GAME_PROFILE_RETRY_STATE.tmp.$$" "$GAME_PROFILE_RETRY_STATE" 2>/dev/null || rm -f "$GAME_PROFILE_RETRY_STATE.tmp.$$"
@@ -345,10 +409,10 @@ while :; do
                   apply_selected_profile >> "$LOG" 2>&1 || game_apply_rc=$?
                 fi
                 if [ "$game_apply_rc" = 0 ]; then
-                  notify_game_session_once "$fg" "Game $fg terdeteksi. HanniBomb menerapkan kebijakan profil $game_target_profile untuk aplikasi ini. Proteksi termal Android/OEM/kernel tetap berlaku." "HanniBomb · Game Mode"
+                  notify_game_session_once "$fg" "Game $fg terdeteksi. HanniBomb wajib menerapkan Performance. Proteksi termal Android/OEM/kernel tetap aktif." "HanniBomb · Game Mode"
                 else
                   log "game profile apply incomplete for $game_target_profile (rc=$game_apply_rc); temporary profile journal retained for normal game-exit recovery"
-                  notify_game_session_once "$fg" "Game $fg terdeteksi; profil $game_target_profile dipilih, tetapi sebagian penerapan tertunda. Jurnal pemulihan tetap disimpan." "HanniBomb · Game Mode"
+                  notify_game_session_once "$fg" "Game $fg terdeteksi; Performance sedang diselaraskan. Jurnal pemulihan tetap disimpan." "HanniBomb · Game Mode"
                 fi
               else
                 log "game profile config commit failed; attempting network and Android Game Mode rollback"
@@ -369,43 +433,46 @@ while :; do
       elif [ ! -f "$HANNI_GO_GAME_MODE_STATE" ]; then
         # Recover Android Game Mode integration for a game session inherited
         # across an update. A verified package/mode check still gates every write.
-        _hgo_saved_mode=$(sed -n '1p' "$GAME_OVERRIDE" 2>/dev/null)
-        _hgo_target_profile=$(sed -n '4p' "$GAME_OVERRIDE" 2>/dev/null)
-        case "$_hgo_target_profile" in performance|balanced|battery) ;; *) _hgo_target_profile=performance ;; esac
-        if [ "$_hgo_saved_mode" = hybrid ] && [ "$_hgo_target_profile" = performance ]; then
-          hanni_go_game_mode_apply_cached "$fg" >> "$LOG" 2>&1 || :
-        fi
+        hanni_go_game_mode_apply_cached "$fg" >> "$LOG" 2>&1 || log "Android Game Mode re-attach unavailable; mandatory Hanni Performance remains active"
       fi
       # Reconcile partial Game Auto applies. The old watcher kept GAME_OVERRIDE
       # after a failed apply but never retried it, leaving the display at Balance.
-      if [ "$game_user_hold_active" != 1 ] && [ -f "$GAME_OVERRIDE" ]; then
+      if [ -f "$GAME_OVERRIDE" ]; then
         load_config
         _hgr_active=$(cat "$ACTIVE_STATE" 2>/dev/null)
-        _hgr_target=$(sed -n '4p' "$GAME_OVERRIDE" 2>/dev/null)
-        case "$_hgr_target" in performance|balanced|battery) ;; *) _hgr_target=performance ;; esac
+        _hgr_target=performance
+        _hgr_saved_target=$(sed -n '4p' "$GAME_OVERRIDE" 2>/dev/null)
+        if [ "$_hgr_saved_target" != performance ]; then
+          _hgr_tmp="$GAME_OVERRIDE.tmp.$$"
+          if [ "$(wc -l < "$GAME_OVERRIDE" 2>/dev/null)" -ge 3 ] && { sed -n '1,3p' "$GAME_OVERRIDE"; printf 'performance\n'; } > "$_hgr_tmp" && chmod 600 "$_hgr_tmp" 2>/dev/null && mv -f "$_hgr_tmp" "$GAME_OVERRIDE" 2>/dev/null; then :; else rm -f "$_hgr_tmp"; fi
+        fi
         if [ "$MODE:$PROFILE" != "manual:$_hgr_target" ] || [ "$_hgr_active" != "manual|$_hgr_target|$_hgr_target" ]; then
           _hgr_now=$(date +%s 2>/dev/null); _hgr_last=$(cat "$GAME_PROFILE_RETRY_STATE" 2>/dev/null)
           case "$_hgr_now:$_hgr_last" in *[!0-9:]*|:*) _hgr_last=0 ;; esac
-          if [ "$_hgr_now" -ge "$_hgr_last" ] 2>/dev/null && [ $((_hgr_now - _hgr_last)) -ge 15 ] 2>/dev/null; then
+          if [ "$_hgr_now" -ge "$_hgr_last" ] 2>/dev/null && [ $((_hgr_now - _hgr_last)) -ge 5 ] 2>/dev/null; then
             date +%s > "$GAME_PROFILE_RETRY_STATE.tmp.$$" 2>/dev/null && chmod 600 "$GAME_PROFILE_RETRY_STATE.tmp.$$" 2>/dev/null && mv -f "$GAME_PROFILE_RETRY_STATE.tmp.$$" "$GAME_PROFILE_RETRY_STATE" 2>/dev/null || rm -f "$GAME_PROFILE_RETRY_STATE.tmp.$$"
             if [ "$MODE:$PROFILE" != "manual:$_hgr_target" ]; then
               set_config_pair MODE manual PROFILE "$_hgr_target" || log "Game Auto retry could not commit manual/$_hgr_target profile"
               load_config
             fi
             if [ "$_hgr_target" = performance ]; then HANNIBOMB_AUTO_GAME_SESSION=1; export HANNIBOMB_AUTO_GAME_SESSION; else unset HANNIBOMB_AUTO_GAME_SESSION; fi
-            apply_selected_profile >> "$LOG" 2>&1 || log "Game Auto $_hgr_target retry still incomplete; will retry after 15 seconds"
+            apply_selected_profile >> "$LOG" 2>&1 || log "Game Auto $_hgr_target retry still incomplete; will retry after 5 seconds"
           fi
         else
           rm -f "$GAME_PROFILE_RETRY_STATE"
         fi
       fi
+      _hga_notice_pkg=$(sed -n '1p' "$DATA_DIR/game_notification_session.state" 2>/dev/null)
+      if [ "$current_event_game" != "$_hga_notice_pkg" ]; then
+        notify_game_session_once "$current_event_game" "Game $current_event_game terdeteksi · Hanni mengaktifkan Performance." "HanniBomb · Game Mode"
+      fi
     elif [ -f "$GAME_OVERRIDE" ] || [ -f "$GAME_NETWORK_OVERRIDE" ] || [ -f "$HANNI_GO_GAME_MODE_STATE" ] || [ -f "$GAME_USER_HOLD_STATE" ] || { [ -f "$DATA_DIR/game_notification_session.state" ] && [ "$(sed -n '2p' "$DATA_DIR/game_notification_session.state" 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" ]; }; then
       HANNIBOMB_AUTO_GAME_SESSION=1; export HANNIBOMB_AUTO_GAME_SESSION
       log "detected game left foreground: ${fg:-unknown}"
       game_notice_pkg=$(sed -n '1p' "$DATA_DIR/game_notification_session.state" 2>/dev/null)
-      if [ ! -f "$GAME_OVERRIDE" ]; then
-        [ "$ENABLE_NOTIFICATIONS" = 1 ] && notify_event_async "Game ${game_notice_pkg:-yang terdeteksi} selesai. Profil manual/Hybrid yang terakhir dipilih tetap aktif." hannibomb-game "HanniBomb · Game selesai" 0 1 >/dev/null 2>&1 || :
-      fi
+      [ -n "$game_notice_pkg" ] || game_notice_pkg=$(sed -n '1p' "$GAME_OVERRIDE" 2>/dev/null)
+      [ -n "$game_notice_pkg" ] || game_notice_pkg=$(sed -n '1p' "$GAME_NETWORK_OVERRIDE" 2>/dev/null)
+      notify_game_session_exit_once "${game_notice_pkg:-unknown}"
       rm -f "$DATA_DIR/game_notification_session.state" "$GAME_USER_HOLD_STATE" "$GAME_PROFILE_RETRY_STATE"
       hanni_go_game_mode_restore game-exit >> "$LOG" 2>&1 || log "HanniGO Game Mode recovery pending after game exit; journal retained"
       rm -f "$DATA_DIR/hanni_go_game_mode_attempt"
@@ -429,7 +496,7 @@ while :; do
           log "game-exit profile restore did not complete; recovery journal retained"
         fi
       else
-        # A TCP-only override can remain after the user turns off game-profile mode.
+        # A TCP-only override can remain after the game Performance feature is disabled.
         restore_game_network_override
       fi
     fi
@@ -454,18 +521,32 @@ while :; do
   # session can emit its own state transition and notification.
   [ -n "$current_event_game" ] || rm -f "$GAME_SAFETY_HOLD_STATE"
 
-  # GPU is controlled only through a detected standard devfreq governor, with ownership journal and exact restore.
-  if [ -n "$current_event_game" ]; then
-    hanni_gpu_game_apply "$current_event_game" >> "$LOG" 2>&1 || log "Adaptive GPU governor deferred; capability/conflict/recovery state preserved"
-  else
+  # GPU capability scans are not part of the 2-second foreground-detection path.
+  # Apply on game entry and retry unsupported/failed probes at most once per 60 seconds.
+  if [ -n "$current_event_game" ] && [ "$ENABLE_GPU_ADAPTIVE" = 1 ]; then
+    if [ ! -f "$GPU_DEVFREQ_STATE" ]; then
+      gpu_now=$(date +%s 2>/dev/null); gpu_last=$(cat "$gpu_retry_stamp" 2>/dev/null)
+      case "$gpu_now:$gpu_last" in *[!0-9:]*|:*) gpu_last=0 ;; esac
+      if [ "$gpu_now" -ge "$gpu_last" ] 2>/dev/null && [ $((gpu_now - gpu_last)) -ge 60 ] 2>/dev/null || [ ! -s "$gpu_retry_stamp" ]; then
+        printf '%s\n' "$gpu_now" > "$gpu_retry_stamp.tmp.$$" 2>/dev/null && chmod 600 "$gpu_retry_stamp.tmp.$$" 2>/dev/null && mv -f "$gpu_retry_stamp.tmp.$$" "$gpu_retry_stamp" 2>/dev/null || rm -f "$gpu_retry_stamp.tmp.$$"
+        hanni_gpu_game_apply "$current_event_game" >> "$LOG" 2>&1 || log "Adaptive GPU governor deferred; capability/conflict/recovery state preserved"
+      fi
+    fi
+  elif [ -f "$GPU_DEVFREQ_STATE" ]; then
     hanni_gpu_game_restore >> "$LOG" 2>&1 || log "Adaptive GPU restore pending; ownership journal retained"
+  else
+    rm -f "$gpu_retry_stamp"
   fi
-  # Observe manual TCP selection drift without forcing the sysctl back. Linux procfs
-  # does not reveal the writer PID, so the report identifies drift, not a fake owner.
-  tcp_watch_check >> "$LOG" 2>&1
-  # Hybrid mode is refreshed at a low frequency. Apply only when selected state changes.
+  # TCP drift audit is status-only and sampled once per 30 seconds, not on every game poll.
+  tcp_now=$(date +%s 2>/dev/null); case "$tcp_now" in ''|*[!0-9]*) tcp_now=0 ;; esac
+  if [ "$last_tcp_watch" = 0 ] || { [ "$tcp_now" -ge "$last_tcp_watch" ] 2>/dev/null && [ $((tcp_now - last_tcp_watch)) -ge 30 ] 2>/dev/null; }; then
+    tcp_watch_check >> "$LOG" 2>&1
+    last_tcp_watch=$tcp_now
+  fi
+  # Balance+ workload telemetry is sampled every two seconds; only a confirmed state change is applied.
   load_config
-  if [ "$MODE" = hybrid ] && [ -z "$current_event_game" ] && [ ! -f "$GAME_OVERRIDE" ]; then
+  if [ "$MODE" = hybrid ] && [ -z "$current_event_game" ] && [ ! -f "$GAME_OVERRIDE" ] && [ "$workload_elapsed" -ge 2 ]; then
+    workload_elapsed=0
     # Refresh hard safety state before collecting workload samples. Adaptive
     # selection supports the unified Hybrid Balance+ profile with its shared
     # base governor and an explicitly enabled supported pair.
@@ -494,20 +575,22 @@ while :; do
     fi
   fi
   unset HANNIBOMB_AUTO_GAME_SESSION
-  # Game Auto checks at a bounded three-second cadence in both idle and active
+  # Game Auto checks at a bounded two-second cadence in both idle and active
   # sessions. The foreground parser short-circuits expensive fallback dumpsys
   # calls once a configured/recognized game is found; no frame-rate polling is used.
   if [ "$ENABLE_GAME_AUTO_PROFILE" = 1 ]; then
-    nap=3
+    nap=2
   elif [ "$MODE" = hybrid ] && [ "$PROFILE" = balanced ] &&
        [ "$AI_ADAPTIVE" = 1 ] && [ "$ENABLE_GOVERNOR_CONTROL" = 1 ] &&
        hanni_workload_governor_capable; then
-    nap=5
+    nap=2
   else
     nap=30
   fi
   thermal_elapsed=$((thermal_elapsed + nap))
   conflict_scan_elapsed=$((conflict_scan_elapsed + nap))
+  workload_elapsed=$((workload_elapsed + nap))
+  heartbeat_elapsed=$((heartbeat_elapsed + nap))
   cache_elapsed=$((cache_elapsed + nap))
   memory_elapsed=$((memory_elapsed + nap))
   governor_reconcile_elapsed=$((governor_reconcile_elapsed + nap))
@@ -556,7 +639,10 @@ while :; do
   fi
   # Durable process heartbeat is independent of game state. This lets the Core
   # supervisor distinguish an idle watcher from a dead watcher without fabricating GAME_START.
-  watcher_write_heartbeat || log "watcher heartbeat refresh failed"
+  if [ "$heartbeat_elapsed" -ge 10 ]; then
+    watcher_write_heartbeat || log "watcher heartbeat refresh failed"
+    heartbeat_elapsed=0
+  fi
   # A one-iteration switch exists only for deterministic source-level simulation tests.
   [ "${HANNIBOMB_TEST_ONCE:-0}" = 1 ] && break
   sleep "$nap"

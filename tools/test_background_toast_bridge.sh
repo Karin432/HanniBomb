@@ -28,14 +28,11 @@ sh -c '. "$HANNIBOMB_MODDIR/common.sh"; manager_toast_bridge_token_ensure'
 [ "$(cat "$TOKEN_FILE")" = "$token" ]
 [ "$(stat -c %a "$TOKEN_FILE")" = 600 ]
 
-# Legacy compatibility helper still validates and bounds an explicitly requested Toast.
+# Direct/legacy broadcasts are disabled; the durable four-transition policy is authoritative.
 rm -f "$AM_CAPTURE"
 export TEST_TOAST_MESSAGE="Profile 'Performance' ready; Safety Guard OK"
 sh -c '. "$HANNIBOMB_MODDIR/common.sh"; ENABLE_NOTIFICATIONS=1; manager_background_toast "$TEST_TOAST_MESSAGE"'
-grep -Fxq '<com.hannibomb.manager.action.ROOT_TOAST>' "$AM_CAPTURE"
-grep -Fxq '<com.hannibomb.manager/.HanniToastReceiver>' "$AM_CAPTURE"
-grep -Fxq "<$token>" "$AM_CAPTURE"
-grep -Fxq "<Profile 'Performance' ready; Safety Guard OK>" "$AM_CAPTURE"
+[ ! -s "$AM_CAPTURE" ] || { echo 'FAIL: legacy direct Toast bypassed the transition allow-list'; exit 1; }
 
 # No legacy Toast while notification delivery is disabled.
 rm -f "$AM_CAPTURE"
@@ -89,14 +86,14 @@ bridge_src=(root/'KernelSUModuleSource/companion/root_bridge.sh').read_text()
 watcher=(root/'KernelSUModuleSource/watcher.sh').read_text()
 assert 'manager_background_toast "$NOTIFICATION_MESSAGE"' not in notify
 assert 'toast_eligible' in notify and "printf '%s|%s|%s|%s\\n'" in notify
-assert 'HANNIBOMB_TOAST_ELIGIBLE' in notify and 'MANAGER_EVENT_TOAST' not in notify
-assert 'HANNIBOMB_USER_ACTION' in async_fn and 'HANNIBOMB_TOAST_ELIGIBLE' in async_fn
+assert 'HANNIBOMB_TOAST_REASON' in notify and 'HANNIBOMB_USER_ACTION' in notify and 'MANAGER_EVENT_TOAST' not in notify
+assert 'case "$async_reason" in game_enter|game_exit|performance_enter|performance_exit' in async_fn and 'HANNIBOMB_TOAST_ELIGIBLE' not in async_fn
 assert 'MANAGER_EVENT_TOAST=%s' in bridge_src
 assert 'HANNIBOMB_USER_ACTION=1' in bridge_src and 'manager_read_only=1' in bridge_src
-assert 'hannibomb-game "$_hgn_title" 0 1' in watcher
-assert 'hannibomb-game "HanniBomb · Game selesai" 0 1' in watcher
+assert 'hannibomb-game "HanniBomb · Game Mode" 0 game_enter' in watcher
+assert 'hannibomb-game "HanniBomb · Game selesai" 0 game_exit' in watcher
 assert 'Ini bukan Game Auto' in common and 'HanniBomb · Adaptive Boost' in common
-print('PASS: explicit profile/feature actions retain Toast; automatic watcher/profile changes do not; confirmed Game Auto events opt in')
+print('PASS: legacy direct Toast is disabled; only four validated transition events may opt in')
 PY
 
-echo 'PASS: authenticated Toast remains enabled with user-intent and validated-game gating'
+echo 'PASS: only validated game/performance transitions can create authenticated Toast intent'

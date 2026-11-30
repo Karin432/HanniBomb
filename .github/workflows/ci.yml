@@ -27,6 +27,12 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v6
 
+      - name: Set up Rust stable for CoreNext
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+          components: rustfmt
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
@@ -39,13 +45,18 @@ jobs:
           packages: ''
 
       - name: Install Android SDK 35 packages
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
 
       - name: Set up Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
           cache-provider: basic
+
+      - name: Build and stage CoreNext 0.5.0 for Android ARM64
+        env:
+          ANDROID_NDK_VERSION: '27.2.12479018'
+        run: bash tools/build-core-next-ci.sh
 
       - name: Validate Manager/module synchronization and source manifest
         run: |
@@ -100,6 +111,12 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v6
 
+      - name: Set up Rust stable for CoreNext
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+          components: rustfmt
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
@@ -112,13 +129,24 @@ jobs:
           packages: ''
 
       - name: Install Android SDK 35 packages
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
 
       - name: Set up Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
           cache-provider: basic
+
+      - name: Build and stage CoreNext 0.5.0 for Android ARM64
+        env:
+          ANDROID_NDK_VERSION: '27.2.12479018'
+        run: bash tools/build-core-next-ci.sh
+
+      - name: Validate Manager/module synchronization and source manifest
+        run: |
+          set -euo pipefail
+          python3 tools/validate_manager_module_sync.py
+          python3 tools/update_source_manifest.py --check
 
       - name: Prepare private release signing configuration
         shell: bash

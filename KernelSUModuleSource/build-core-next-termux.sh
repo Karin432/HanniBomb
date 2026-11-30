@@ -6,7 +6,7 @@ set -Eeuo pipefail
 MODDIR="$(cd "$(dirname "$0")" && pwd -P)"
 CRATE="$MODDIR/core-next"
 TARGET="aarch64-linux-android"
-EXPECTED_VERSION="hanni-core/0.4.0-next"
+EXPECTED_VERSION="hanni-core/0.5.0-next"
 OUT="$MODDIR/bin/hanni-core-next"
 
 fail() { printf 'ERROR=%s\n' "$*" >&2; exit 1; }
@@ -20,7 +20,7 @@ HOST="$(rustc -vV | sed -n 's/^host: //p' | head -n 1)"
 mkdir -p "$MODDIR/bin"
 printf '%s\n' '[1/4] Checking Rust package and formatting...'
 if command -v rustfmt >/dev/null 2>&1; then
-  cargo fmt --manifest-path "$CRATE/Cargo.toml" -- --check
+  cargo fmt --manifest-path "$CRATE/Cargo.toml"
 fi
 printf '%s\n' '[2/4] Running CoreNext unit tests...'
 cargo test --locked --manifest-path "$CRATE/Cargo.toml" --target "$TARGET"

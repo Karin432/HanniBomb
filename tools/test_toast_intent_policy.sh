@@ -25,14 +25,24 @@ notify_event "Adaptive workload updated" hannibomb-state "HanniBomb · Adaptive"
 assert_toast_flag 0
 echo 'PASS: passive adaptive/profile events are Toast-ineligible'
 
-# User actions preserve intent in the durable event (no direct am broadcast).
-HANNIBOMB_USER_ACTION=1 notify_event "Manual Performance profile saved" hannibomb-state "HanniBomb · Performance" >/dev/null
-assert_toast_flag 1
-echo 'PASS: explicit user action stores Toast intent with notification event'
+# User actions and routine settings stay status-bar-only, even when legacy flags are present.
+HANNIBOMB_USER_ACTION=1 HANNIBOMB_TOAST_ELIGIBLE=1 notify_event "Manual Performance profile saved" hannibomb-state "HanniBomb · Performance" >/dev/null
+assert_toast_flag 0
+echo 'PASS: manual user actions do not bypass the four-transition Toast policy'
 
-# Confirmed Game Auto start/exit can opt in through the asynchronous fifth argument.
-HANNIBOMB_TOAST_ELIGIBLE=0 notify_event_async "Game detected" hannibomb-game "HanniBomb · Game Auto" 0 1 >/dev/null
-sleep 0.3
+# Confirmed Game Auto start/exit can opt in only with the explicit transition reason.
+notify_event_async "Game com.example.game terdeteksi · Hanni mengaktifkan Performance." hannibomb-game "HanniBomb · Game Mode" 0 game_enter >/dev/null
+# Wait for the asynchronous notification writer instead of racing its queue commit.
+attempt=0
+while :; do
+  file=$(last_event)
+  actual=0
+  [ -n "$file" ] && actual=$(awk -F'|' '{if (NF >= 4) print $4; else print 0}' "$file")
+  [ "$actual" = 1 ] && break
+  attempt=$((attempt + 1))
+  [ "$attempt" -lt 50 ] || { echo "FAIL: async Game Auto Toast event not committed within 5 seconds"; exit 1; }
+  sleep 0.1
+done
 assert_toast_flag 1
 echo 'PASS: verified Game Auto transition stores Toast intent'
 
@@ -41,10 +51,10 @@ notify_event "Game Auto preference refreshed" hannibomb-game "HanniBomb · Game 
 assert_toast_flag 0
 echo 'PASS: passive game-tagged event cannot create Toast intent'
 
-# Critical warnings remain Toast-eligible as before.
+# Warnings stay status-bar-only; no severity can bypass the transition policy.
 notify_event "Safety warning" hannibomb-warning "HanniBomb · Warning" >/dev/null
-assert_toast_flag 1
-echo 'PASS: critical warning stores Toast intent'
+assert_toast_flag 0
+echo 'PASS: warnings remain status-bar-only'
 
 # Both foreground and persistent background queue readers expose the same metadata.
 sh "$ROOT/KernelSUModuleSource/companion/manager_notification_bridge.sh" manager-notification-poll > "$TMP/poll.out"
@@ -77,7 +87,7 @@ assert 'manager_background_toast "$NOTIFICATION_MESSAGE"' not in common
 assert 'MANAGER_EVENT_TOAST=%s' in (root/'KernelSUModuleSource/companion/root_bridge.sh').read_text()
 assert 'MANAGER_EVENT_TOAST=%s' in (root/'KernelSUModuleSource/companion/manager_notification_bridge.sh').read_text()
 assert 'managerForegroundLeaseLastRefresh>=5000' in ui
-print('PASS: one durable event ID drives NotificationManager + intent-gated Toast; foreground/background consumers use identical metadata')
+print('PASS: one durable event ID drives status-bar notifications; Toast intent is restricted to four explicit transitions')
 PYTEST
 
-echo 'PASS: status-bar and Toast intent synchronization policy'
+echo 'PASS: four-transition Toast policy and status-bar delivery synchronization'

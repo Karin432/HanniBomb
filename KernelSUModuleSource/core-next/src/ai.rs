@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-pub const LEARNING_NAME: &str = "bounded_online_ema_context";
+pub const LEARNING_NAME: &str = "bounded_multisignal_online_ema_v3";
 pub const MAX_OBSERVATIONS: u64 = 100_000;
 const EMA_ALPHA: f64 = 0.25;
 const WARMUP_SAMPLES: u64 = 5;
@@ -29,6 +29,18 @@ pub struct Observation {
     pub thermal_guard_active: bool,
     pub sample_tick: bool,
     pub now_unix: i64,
+    // Cached sensor snapshot metadata; these are populated by CoreNext's collector.
+    pub mem_total_kb: Option<i64>,
+    pub mem_available_kb: Option<i64>,
+    pub battery_level: Option<i64>,
+    pub battery_temp_tenths: Option<i64>,
+    pub cpu_temp_tenths: Option<i64>,
+    pub soc_temp_tenths: Option<i64>,
+    pub cpu_sensor_name: String,
+    pub soc_sensor_name: String,
+    pub cpu_sensor_count: usize,
+    pub soc_sensor_count: usize,
+    pub uptime_seconds: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -45,6 +57,9 @@ pub struct Decision {
     pub safety_veto: String,
     pub memory_pressure_percent: u8,
     pub memory_pressure_ewma: f64,
+    pub workload_score: u8,
+    pub cpu_pressure_ewma: f64,
+    pub io_pressure_ewma: f64,
     pub battery_temp_ewma_tenths: Option<i64>,
     pub cpu_temp_ewma_tenths: Option<i64>,
     pub soc_temp_ewma_tenths: Option<i64>,
@@ -62,6 +77,9 @@ pub struct AiExpert {
     last_valid_sample_unix: Option<i64>,
     recovery_safe_samples: u32,
     memory_pressure_ewma: Option<f64>,
+    load_pressure_ewma: Option<f64>,
+    cpu_pressure_ewma: Option<f64>,
+    io_pressure_ewma: Option<f64>,
     battery_temp_ewma: Option<f64>,
     cpu_temp_ewma: Option<f64>,
     soc_temp_ewma: Option<f64>,
@@ -128,6 +146,9 @@ impl AiExpert {
             recovery_safe_samples: integer("RECOVERY_SAFE_SAMPLES").unwrap_or(0).clamp(0, 100)
                 as u32,
             memory_pressure_ewma: number("MEMORY_PRESSURE_EWMA"),
+            load_pressure_ewma: number("LOAD_PRESSURE_EWMA"),
+            cpu_pressure_ewma: number("CPU_PRESSURE_EWMA"),
+            io_pressure_ewma: number("IO_PRESSURE_EWMA"),
             battery_temp_ewma: number("BATTERY_TEMP_EWMA"),
             cpu_temp_ewma: number("CPU_TEMP_EWMA"),
             soc_temp_ewma: number("SOC_TEMP_EWMA"),
@@ -151,13 +172,16 @@ impl AiExpert {
         let parent = path.parent().unwrap_or_else(|| Path::new("."));
         fs::create_dir_all(parent)?;
         let body = format!(
-            "BOOT_ID={}\nOBSERVATIONS={}\nVALID_OBSERVATIONS={}\nLAST_VALID_SAMPLE_UNIX={}\nRECOVERY_SAFE_SAMPLES={}\nMEMORY_PRESSURE_EWMA={}\nBATTERY_TEMP_EWMA={}\nCPU_TEMP_EWMA={}\nSOC_TEMP_EWMA={}\nPREVIOUS_BATTERY_PERCENT={}\nPREVIOUS_SAMPLE_UNIX={}\nBATTERY_DRAIN_TENTHS_PER_HOUR={}\n",
+            "BOOT_ID={}\nOBSERVATIONS={}\nVALID_OBSERVATIONS={}\nLAST_VALID_SAMPLE_UNIX={}\nRECOVERY_SAFE_SAMPLES={}\nMEMORY_PRESSURE_EWMA={}\nLOAD_PRESSURE_EWMA={}\nCPU_PRESSURE_EWMA={}\nIO_PRESSURE_EWMA={}\nBATTERY_TEMP_EWMA={}\nCPU_TEMP_EWMA={}\nSOC_TEMP_EWMA={}\nPREVIOUS_BATTERY_PERCENT={}\nPREVIOUS_SAMPLE_UNIX={}\nBATTERY_DRAIN_TENTHS_PER_HOUR={}\n",
             self.boot_id,
             self.observations,
             self.valid_observations,
             self.last_valid_sample_unix.map(|v| v.to_string()).unwrap_or_default(),
             self.recovery_safe_samples,
             fmt_opt(self.memory_pressure_ewma),
+            fmt_opt(self.load_pressure_ewma),
+            fmt_opt(self.cpu_pressure_ewma),
+            fmt_opt(self.io_pressure_ewma),
             fmt_opt(self.battery_temp_ewma),
             fmt_opt(self.cpu_temp_ewma),
             fmt_opt(self.soc_temp_ewma),
@@ -214,13 +238,54 @@ impl AiExpert {
             .fold(None, |current: Option<f64>, value| {
                 Some(current.map(|old| old.max(value)).unwrap_or(value))
             });
+        // Normalize three independent pressure signals. Load is divided by the
+        // logical CPU count by the collector; PSI values are Linux avg10 percentages.
+        let load_pressure = observation
+            .load_per_cpu
+            .map(|load| (load / 1.20 * 100.0).clamp(0.0, 100.0));
+        let cpu_pressure = observation
+            .cpu_psi_some_avg10
+            .map(|psi| (psi * 10.0).clamp(0.0, 100.0));
+        let io_pressure = observation
+            .io_psi_full_avg10
+            .map(|psi| (psi * 10.0).clamp(0.0, 100.0));
         if valid_sample_due {
             update_ewma(&mut self.memory_pressure_ewma, memory_pressure);
+            update_ewma(&mut self.load_pressure_ewma, load_pressure);
+            update_ewma(&mut self.cpu_pressure_ewma, cpu_pressure);
+            update_ewma(&mut self.io_pressure_ewma, io_pressure);
             update_ewma(&mut self.battery_temp_ewma, observation.battery_temp_c);
             update_ewma(&mut self.cpu_temp_ewma, observation.cpu_temp_c);
             update_ewma(&mut self.soc_temp_ewma, observation.soc_temp_c);
             self.update_battery_drain(observation.battery_percent, observation.now_unix);
         }
+        let mut weighted_pressure = 0.0;
+        let mut pressure_weight = 0.0;
+        for (sample, weight) in [
+            (load_pressure, 0.55),
+            (cpu_pressure, 0.30),
+            (io_pressure, 0.15),
+        ] {
+            if let Some(value) = sample {
+                weighted_pressure += value * weight;
+                pressure_weight += weight;
+            }
+        }
+        let current_workload_pressure = if pressure_weight > 0.0 {
+            weighted_pressure / pressure_weight
+        } else {
+            0.0
+        };
+        let learned_workload_pressure =
+            self.load_pressure_ewma.unwrap_or(current_workload_pressure) * 0.55
+                + self
+                    .cpu_pressure_ewma
+                    .unwrap_or(cpu_pressure.unwrap_or(0.0))
+                    * 0.30
+                + self.io_pressure_ewma.unwrap_or(io_pressure.unwrap_or(0.0)) * 0.15;
+        let workload_score = (current_workload_pressure * 0.65 + learned_workload_pressure * 0.35)
+            .round()
+            .clamp(0.0, 100.0) as u8;
 
         let mut vetoes: Vec<&str> = Vec::new();
         if observation.thermal_guard_active {
@@ -300,10 +365,8 @@ impl AiExpert {
         let memory_risk = memory_pressure
             .unwrap_or(0.0)
             .max(self.memory_pressure_ewma.unwrap_or(0.0));
-        let cpu_risk = observation
-            .cpu_psi_some_avg10
-            .map(|v| (v * 15.0).clamp(0.0, 100.0))
-            .unwrap_or(0.0);
+        let cpu_risk = cpu_pressure.unwrap_or(0.0);
+        let io_risk = io_pressure.unwrap_or(0.0);
         let battery_risk = observation
             .battery_percent
             .map(|v| ((35.0 - v) * 2.0).clamp(0.0, 100.0))
@@ -311,6 +374,7 @@ impl AiExpert {
         let risk_score = thermal_risk
             .max(memory_risk)
             .max(cpu_risk)
+            .max(io_risk)
             .max(battery_risk)
             .round()
             .clamp(0.0, 100.0) as u8;
@@ -326,7 +390,7 @@ impl AiExpert {
 
         let workload = if observation.game_active {
             "gaming"
-        } else if observation.load_per_cpu.map(|v| v >= 0.65).unwrap_or(false) {
+        } else if workload_score >= 42 {
             "multitasking"
         } else {
             "normal"
@@ -393,6 +457,9 @@ impl AiExpert {
                 .round()
                 .clamp(0.0, 100.0) as u8,
             memory_pressure_ewma: self.memory_pressure_ewma.unwrap_or(0.0),
+            workload_score,
+            cpu_pressure_ewma: self.cpu_pressure_ewma.unwrap_or(0.0),
+            io_pressure_ewma: self.io_pressure_ewma.unwrap_or(0.0),
             battery_temp_ewma_tenths: to_tenths(self.battery_temp_ewma),
             cpu_temp_ewma_tenths: to_tenths(self.cpu_temp_ewma),
             soc_temp_ewma_tenths: to_tenths(self.soc_temp_ewma),
@@ -503,6 +570,7 @@ mod tests {
             thermal_guard_active: false,
             sample_tick: true,
             now_unix: 1_800_000_000,
+            ..Observation::default()
         }
     }
 
@@ -662,6 +730,28 @@ mod tests {
         let decision = ai.observe(&multitasking);
         assert_eq!(decision.workload, "multitasking");
         assert_eq!(decision.recommended_profile, "balanced");
+    }
+
+    #[test]
+    fn multisignal_pressure_classifies_mixed_workload_without_psi_dependency() {
+        let mut ai = AiExpert::default();
+        let mut observation = safe_observation(false);
+        observation.load_per_cpu = Some(0.95);
+        observation.cpu_psi_some_avg10 = None;
+        observation.io_psi_full_avg10 = None;
+        let decision = ai.observe(&observation);
+        assert_eq!(decision.workload, "multitasking");
+        assert!(decision.workload_score >= 42);
+    }
+
+    #[test]
+    fn io_pressure_contributes_to_risk_score_and_advisory_hysteresis() {
+        let mut ai = AiExpert::default();
+        let mut observation = safe_observation(false);
+        observation.io_psi_full_avg10 = Some(4.0);
+        let decision = ai.observe(&observation);
+        assert!(decision.risk_score >= 35);
+        assert!(decision.io_pressure_ewma >= 0.0);
     }
 
     #[test]

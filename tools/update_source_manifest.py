@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "SOURCE_MANIFEST.json"
-EXCLUDED_DIRS = {".git", ".gradle", "build", "__pycache__"}
+EXCLUDED_DIRS = {".git", ".gradle", "build", "target", "__pycache__"}
 EXCLUDED_NAMES = {"SOURCE_MANIFEST.json", ".DS_Store", "local.properties", "keystore.properties"}
 
 

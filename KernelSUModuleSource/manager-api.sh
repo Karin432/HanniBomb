@@ -265,7 +265,7 @@ print_status() {
   if [ "$core_live" = 1 ] && [ -r "$core_telem" ]; then
     awk -F= '
       BEGIN {
-        count = split("CORE_VERSION CORE_RUNTIME CORE_REFRESH_POLICY CORE_PID CORE_UID CORE_HEARTBEAT_UNIX CORE_UPTIME_SEC CPU_USAGE_PERCENT MEM_TOTAL_KB MEM_AVAILABLE_KB BATTERY_LEVEL BATTERY_TEMP_TENTHS THERMAL_CPU_TENTHS THERMAL_SOC_TENTHS THERMAL_CPU_SENSOR THERMAL_SOC_SENSOR THERMAL_CPU_SENSOR_COUNT THERMAL_SOC_SENSOR_COUNT LOAD_AVG ANDROID_UPTIME CORE_EVENT_COUNT CORE_LAST_EVENT CORE_LAST_EVENT_VALUE CORE_LAST_EVENT_UNIX CORE_GAME_ACTIVE CORE_NETWORK_STATE CORE_BOOT_READY CORE_GUARD_ACTIVE CORE_POLICY_ENGINE CORE_AI_STATE CORE_AI_READINESS CORE_AI_RECOVERY_SAFE_SAMPLES CORE_AI_LEARNING CORE_AI_OBSERVATIONS CORE_AI_VALID_OBSERVATIONS CORE_AI_DATA_COVERAGE_PERCENT CORE_AI_CONFIDENCE CORE_AI_WORKLOAD CORE_AI_RISK_SCORE CORE_AI_SAFETY_VETO CORE_AI_MEMORY_PRESSURE_PERCENT CORE_AI_MEMORY_PRESSURE_EWMA CORE_AI_BATTERY_TEMP_EWMA_TENTHS CORE_AI_CPU_TEMP_EWMA_TENTHS CORE_AI_SOC_TEMP_EWMA_TENTHS CORE_AI_BATTERY_DRAIN_TENTHS_PER_HOUR CORE_AI_TREND CORE_RECOMMENDED_PROFILE CORE_DECISION_REASON CORE_POLICY_LIMITATION", keys, " ")
+        count = split("CORE_VERSION CORE_RUNTIME CORE_REFRESH_POLICY CORE_PID CORE_UID CORE_HEARTBEAT_UNIX CORE_UPTIME_SEC CPU_USAGE_PERCENT MEM_TOTAL_KB MEM_AVAILABLE_KB BATTERY_LEVEL BATTERY_TEMP_TENTHS THERMAL_CPU_TENTHS THERMAL_SOC_TENTHS THERMAL_CPU_SENSOR THERMAL_SOC_SENSOR THERMAL_CPU_SENSOR_COUNT THERMAL_SOC_SENSOR_COUNT LOAD_AVG ANDROID_UPTIME CORE_EVENT_COUNT CORE_LAST_EVENT CORE_LAST_EVENT_VALUE CORE_LAST_EVENT_UNIX CORE_GAME_ACTIVE CORE_NETWORK_STATE CORE_BOOT_READY CORE_GUARD_ACTIVE CORE_POLICY_ENGINE CORE_AI_STATE CORE_AI_READINESS CORE_AI_RECOVERY_SAFE_SAMPLES CORE_AI_LEARNING CORE_AI_OBSERVATIONS CORE_AI_VALID_OBSERVATIONS CORE_AI_DATA_COVERAGE_PERCENT CORE_AI_CONFIDENCE CORE_AI_WORKLOAD CORE_AI_RISK_SCORE CORE_AI_SAFETY_VETO CORE_AI_MEMORY_PRESSURE_PERCENT CORE_AI_MEMORY_PRESSURE_EWMA CORE_AI_WORKLOAD_SCORE CORE_AI_CPU_PRESSURE_EWMA CORE_AI_IO_PRESSURE_EWMA CORE_AI_BATTERY_TEMP_EWMA_TENTHS CORE_AI_CPU_TEMP_EWMA_TENTHS CORE_AI_SOC_TEMP_EWMA_TENTHS CORE_AI_BATTERY_DRAIN_TENTHS_PER_HOUR CORE_AI_TREND CORE_RECOMMENDED_PROFILE CORE_DECISION_REASON CORE_POLICY_LIMITATION", keys, " ")
         for (i=1; i<=count; i++) wanted[keys[i]]=1
       }
       $1 in wanted { values[$1]=substr($0, index($0, "=")+1) }
@@ -398,24 +398,34 @@ case "${1:-status}" in
   profile)
     case "${2:-}" in balanced|multitasking|performance|battery) profile_value=${2:-} ;; *) err "profile must be balanced (Balance+), performance, or battery"; exit 2 ;; esac
     [ "$profile_value" != multitasking ] || profile_value=balanced
-    # An explicit profile click is a user decision and must survive game exit.
-    # Shared-domain guards re-scan only the subsystems that are actually opted in.
-    restore_game_network_override >/dev/null 2>&1 || { err "TCP auto-restore conflict; profile change stopped and recovery journal retained."; exit 1; }
-    if set_config_pair MODE manual PROFILE "$profile_value"; then
-      hanni_mark_game_user_hold || :
-      hanni_go_game_mode_restore manual-profile >> "$LOG" 2>&1 || log "Android Game Mode restore pending after explicit profile selection"
-      rm -f "$GAME_OVERRIDE" "$GAME_PROFILE_RETRY_STATE"
+    if [ -f "$GAME_OVERRIDE" ] || hanni_game_active_state_is_fresh; then
+      [ "$profile_value" = performance ] || { err "Game Auto is active: every detected game is locked to Performance until exit."; exit 1; }
+      set_config_pair MODE manual PROFILE performance || { err "Performance preference could not be committed; game journal retained"; exit 1; }
+      HANNIBOMB_AUTO_GAME_SESSION=1
+      export HANNIBOMB_AUTO_GAME_SESSION
       apply_selected_profile
     else
-      err "profile commit failed; game recovery journal retained"
-      exit 1
+      restore_game_network_override >/dev/null 2>&1 || { err "TCP auto-restore conflict; profile change stopped and recovery journal retained."; exit 1; }
+      if set_config_pair MODE manual PROFILE "$profile_value"; then
+        hanni_go_game_mode_restore manual-profile >> "$LOG" 2>&1 || log "Android Game Mode restore pending after explicit profile selection"
+        rm -f "$GAME_OVERRIDE" "$GAME_PROFILE_RETRY_STATE"
+        apply_selected_profile
+      else
+        err "profile commit failed; game recovery journal retained"
+        exit 1
+      fi
     fi ;;
   gaming-max)
     echo "PERFORMANCE_ALIAS=1"
+    if [ -f "$GAME_OVERRIDE" ] || hanni_game_active_state_is_fresh; then
+      set_config_pair MODE manual PROFILE performance || { err "Performance preference could not be committed"; exit 1; }
+      HANNIBOMB_AUTO_GAME_SESSION=1; export HANNIBOMB_AUTO_GAME_SESSION
+      apply_selected_profile
+      exit $?
+    fi
     echo "Performance Maksimal digabung ke Performance: governor hanya bila sudah diaktifkan, TCP hanya bila opt-in; tidak ada lock frekuensi atau bypass thermal."
     restore_game_network_override >/dev/null 2>&1 || { err "TCP auto-restore conflict; Performance change stopped and recovery journal retained."; exit 1; }
     if set_config_pair MODE manual PROFILE performance; then
-      hanni_mark_game_user_hold || :
       hanni_go_game_mode_restore manual-profile >> "$LOG" 2>&1 || log "Android Game Mode restore pending after explicit Performance selection"
       rm -f "$GAME_OVERRIDE" "$GAME_PROFILE_RETRY_STATE"
       apply_selected_profile
@@ -424,9 +434,9 @@ case "${1:-status}" in
       exit 1
     fi ;;
   hybrid)
+    [ ! -f "$GAME_OVERRIDE" ] && ! hanni_game_active_state_is_fresh || { err "Game Auto is active; Hybrid will be restored automatically when the game exits."; exit 1; }
     restore_game_network_override >/dev/null 2>&1 || { err "TCP auto-restore conflict; Hybrid change stopped and recovery journal retained."; exit 1; }
     if set_config MODE hybrid; then
-      hanni_mark_game_user_hold || :
       hanni_go_game_mode_restore manual-profile >> "$LOG" 2>&1 || log "Android Game Mode restore pending after explicit Hybrid selection"
       rm -f "$GAME_OVERRIDE" "$GAME_PROFILE_RETRY_STATE"
       apply_selected_profile
@@ -445,10 +455,11 @@ case "${1:-status}" in
     [ "$performance" != powersave ] || { err "Adaptive Performance governor cannot be powersave"; exit 2; }
     hanni_workload_governor_option_supported "$balanced" || { err "Balance+ governor is not available on every CPU policy"; exit 1; }
     hanni_workload_governor_option_supported "$performance" || { err "Adaptive Performance governor is not available on every CPU policy"; exit 1; }
-    set_config_pair GOVERNOR_BALANCED "$balanced" GOVERNOR_PERFORMANCE "$performance" || { err "governor pair could not be saved"; exit 1; }
+    set_config_pair GOVERNOR_BALANCED "$balanced" GOVERNOR_WORKLOAD_BOOST "$performance" || { err "governor pair could not be saved"; exit 1; }
     load_config
     hanni_workload_adaptive_status
     echo "GOVERNOR_PAIR_SAVED=1"
+    echo "GOVERNOR_WORKLOAD_BOOST=$performance"
     echo "NOTE=Configuration only; no CPU sysfs node was written by this command." ;;
   gpu-adaptive)
     case "${2:-}" in 0|1) ;; *) err "gpu-adaptive expects 0 or 1"; exit 2 ;; esac
@@ -502,10 +513,25 @@ case "${1:-status}" in
   network-family)
     case "${2:-}" in ipv4|ipv6|dual) set_config NETWORK_IP_FAMILY "$2" ;; *) err "network-family expects ipv4, ipv6 or dual"; exit 2 ;; esac ;;
   wifi-throttle)
-    case "${2:-}" in
-      1|on) set_config ENABLE_WIFI_SCAN_THROTTLE 1 && apply_wifi_scan_throttle ;;
-      0|off|restore) set_config ENABLE_WIFI_SCAN_THROTTLE 0 && restore_wifi_scan_throttle ;;
-      status) echo "ENABLE_WIFI_SCAN_THROTTLE=$ENABLE_WIFI_SCAN_THROTTLE"; echo "WIFI_SCAN_THROTTLE_STATUS=$(wifi_throttle_status)" ;;
+    case "${2:-status}" in
+      1|on)
+        set_config ENABLE_WIFI_SCAN_THROTTLE 1 || { err "Wi-Fi preference could not be saved"; exit 1; }
+        apply_wifi_scan_throttle "${3:-unknown}"
+        ;;
+      0|off|restore)
+        set_config ENABLE_WIFI_SCAN_THROTTLE 0 || { err "Wi-Fi preference could not be saved OFF"; exit 1; }
+        if restore_wifi_scan_throttle; then
+          echo 'WIFI_RESTORE_STATUS=complete_or_not_owned'
+        else
+          echo 'WIFI_RESTORE_STATUS=restore_pending'
+          echo 'WIFI_RESTORE_DETAIL=Hanni retained its ownership journal; external changes were not overwritten.'
+        fi
+        exit 0
+        ;;
+      status)
+        echo "ENABLE_WIFI_SCAN_THROTTLE=$ENABLE_WIFI_SCAN_THROTTLE"
+        echo "WIFI_SCAN_THROTTLE_STATUS=$(wifi_throttle_status)"
+        ;;
       *) err "wifi-throttle expects 1, 0, or status"; exit 2 ;;
     esac ;;
   refresh-unlock)
@@ -552,24 +578,15 @@ case "${1:-status}" in
   surfaceflinger-fps-snapshot)
     hanni_surfaceflinger_fps_snapshot
     ;;
-  game-profile)
-    case "${2:-}" in
-      list) hanni_game_app_profile_list ;;
-      set) hanni_game_app_profile_set "${3:-}" "${4:-}" ;;
-      remove) hanni_game_app_profile_remove "${3:-}" ;;
-      *) err "game-profile expects list, set PACKAGE PROFILE, or remove PACKAGE"; exit 2 ;;
-    esac
-    ;;
   gaming-capability-audit)
     hanni_gaming_capability_audit
       hanni_go_status
     ;;
   frame-pacing|uc-touch)
-    case "${2:-audit}" in
-      audit|status) hanni_frame_pacing_audit "${3:-}" ;;
-      apply) hanni_frame_pacing_apply "${3:-}" "${4:-90}" ;;
+    case "${2:-status}" in
+      status) hanni_frame_pacing_quick_status ;;
       restore) hanni_frame_pacing_restore "${3:-}" ;;
-      *) err "frame-pacing expects audit, apply PACKAGE FPS, or restore PACKAGE"; exit 2 ;;
+      *) err "Per-game FPS apply is retired. Universal Game Auto Performance is the active policy; only legacy restore is available."; exit 2 ;;
     esac ;;
   notifications)
     case "${2:-}" in 0|1) set_config ENABLE_NOTIFICATIONS "$2" && echo "ENABLE_NOTIFICATIONS=$2" ;; *) err "notifications expects 0 or 1"; exit 2 ;; esac ;;
@@ -705,7 +722,7 @@ case "${1:-status}" in
         done ;;
   game-packages)
     set_config GAME_PACKAGES "${2:-}" || { err "enter package IDs separated by commas, no spaces"; exit 2; }
-    echo "Saved game package list. Game Auto checks foreground apps every 3 seconds while enabled; ActivityManager is checked first and slower dumpsys sources are fallback-only." ;;
+    echo "Saved game package list. Game Auto checks foreground apps every 2 seconds while enabled; ActivityManager is checked first and slower dumpsys sources are fallback-only." ;;
   game-auto-detect-all)
     case "${2:-}" in 0|1) ;; *) err "game-auto-detect-all expects 0 or 1"; exit 2 ;; esac
     set_config GAME_AUTO_DETECT_ALL "$2" && echo "GAME_AUTO_DETECT_ALL=$2" ;;
@@ -727,7 +744,7 @@ case "${1:-status}" in
       hanni_go_game_mode_restore game-auto-disabled || { err "Android Game Mode restore pending; journal retained."; exit 1; }
       restore_game_override && apply_selected_profile || exit 1
     else
-      echo "Game auto-profile enabled; foreground detection checks every 3 seconds. ActivityManager is checked first; WindowManager/ActivityTaskManager are fallback-only. Battery/thermal safety remains active."
+      echo "Game auto-profile enabled; foreground detection checks every 2 seconds. ActivityManager is checked first; WindowManager/ActivityTaskManager are fallback-only. Battery/thermal safety remains active."
     fi ;;
   dscp)
     case "${2:-}" in

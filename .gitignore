@@ -1,0 +1,11 @@
+# Generated Android/Rust build outputs
+**/build/
+**/target/
+.gradle/
+.cxx/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab
