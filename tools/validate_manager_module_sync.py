@@ -536,7 +536,7 @@ for path in ROOT.rglob("*"):
     if not path.is_file():
         continue
     rel = path.relative_to(ROOT)
-    if any(part in {".git", ".gradle", "build", "__pycache__"} for part in rel.parts):
+    if any(part in {".git", ".gradle", "build", "target", "__pycache__"} for part in rel.parts):
         continue
     if path.name in {"SOURCE_MANIFEST.json", ".DS_Store", "local.properties", "keystore.properties"} or path.suffix in {".pyc", ".class", ".apk"}:
         continue

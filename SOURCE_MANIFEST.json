@@ -792,8 +792,8 @@
     },
     {
       "path": "tools/validate_manager_module_sync.py",
-      "size_bytes": 42660,
-      "sha256": "7f95745276474cef81b2155a1f2a6978a31c466dbc2a4df2dc91748f5f00ae01"
+      "size_bytes": 42670,
+      "sha256": "36e86c172b3d861fab034169ca64935a9ebde0d6d73bed23d23376c7b244c0ce"
     },
     {
       "path": "tools/validate_release_signing.py",
