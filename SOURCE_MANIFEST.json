@@ -497,8 +497,8 @@
     },
     {
       "path": "KernelSUModuleSource/watcher.sh",
-      "size_bytes": 35006,
-      "sha256": "ea2b734b5991eaa7cebf0b43c554df391a7048e124f5467950e6b138549156bc"
+      "size_bytes": 35369,
+      "sha256": "a137162811306fe62202a995046beca000c41f15e41569395719c6d3545f08ef"
     },
     {
       "path": "PATCH_AND_VALIDATION_REPORT_2026-11-24.md",
@@ -507,8 +507,8 @@
     },
     {
       "path": "PATCH_NOTES_API211_PERFORMANCE.md",
-      "size_bytes": 7142,
-      "sha256": "738ea356aad3d697b18153823a63155df02074daa6a6bc7744aebe66a58f3760"
+      "size_bytes": 7908,
+      "sha256": "781b9d4a5ea9b0fc8f493357d854794caf3b6e99ad2c2f361b64c8fe02ce3061"
     },
     {
       "path": "PATCH_NOTES_AUDIT_FIX_1.2.3.md",
@@ -622,8 +622,8 @@
     },
     {
       "path": "tools/test_game_detection_integration.sh",
-      "size_bytes": 7031,
-      "sha256": "b10cb35e73ecabdd6d55fabe16c267ba19476426ad3b3096d2d87b5da41fcb1f"
+      "size_bytes": 8302,
+      "sha256": "7771d97d8651b2f939b1e389299906f15f6236c5c94c36f3790645bda4602d0e"
     },
     {
       "path": "tools/test_game_detection_speed.sh",

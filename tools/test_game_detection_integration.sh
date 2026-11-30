@@ -104,3 +104,19 @@ hanni_game_active_state_is_fresh || { echo "FAIL: fresh watcher game state was n
 grep -q 'game_target_profile=$(hanni_game_profile_target)' "$ROOT/KernelSUModuleSource/watcher.sh" || { echo "FAIL: watcher bypasses global mandatory Performance policy"; exit 1; }
 ! grep -q 'hanni_game_user_hold\|hanni_game_app_profile' "$ROOT/KernelSUModuleSource/watcher.sh" || { echo "FAIL: legacy per-game override remains in watcher"; exit 1; }
 echo "PASS: every detected game uses mandatory Performance without per-game profile overrides"
+
+# Hanni's CPU profile must be attempted before Android Game Mode, otherwise
+# an early GameManager/PowerHAL transition can be overwritten on entry.
+WATCHER="$ROOT/KernelSUModuleSource/watcher.sh"
+hanni_apply_line=$(grep -nF 'apply_selected_profile >> "$LOG" 2>&1 || game_apply_rc=$?' "$WATCHER" | sed -n '1s/:.*//p')
+android_apply_line=$(grep -nF 'hanni_go_game_mode_apply_cached "$fg"' "$WATCHER" | sed -n '1s/:.*//p')
+[ -n "$hanni_apply_line" ] && [ -n "$android_apply_line" ] && [ "$android_apply_line" -gt "$hanni_apply_line" ] || {
+  echo "FAIL: Android Game Mode call is not ordered after Hanni profile apply"; exit 1;
+}
+# Active-game governor verification is bounded to 10 seconds; idle remains 30.
+grep -Fq 'governor_reconcile_interval=30' "$WATCHER" || { echo "FAIL: idle governor reconcile baseline missing"; exit 1; }
+grep -Fq 'governor_reconcile_interval=10' "$WATCHER" || { echo "FAIL: active-game governor reconcile interval missing"; exit 1; }
+grep -Fq 'if [ "$governor_reconcile_elapsed" -ge "$governor_reconcile_interval" ]; then' "$WATCHER" || {
+  echo "FAIL: configurable governor reconcile interval is not used"; exit 1;
+}
+echo "PASS: Game Auto applies Hanni before Android Game Mode and verifies governor at a bounded 10-second active-game cadence"

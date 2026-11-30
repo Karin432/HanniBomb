@@ -388,15 +388,12 @@ while :; do
               rm -f "$game_tmp"
               log "game profile journal could not be committed; automatic game transition skipped"
             else
-              # Hybrid's optional network and Android Game Mode integrations
-              # must capture their original state before MODE changes to manual.
+              # Hybrid's optional network integration must capture its
+              # original state before MODE changes to manual.
               if [ "$game_old_mode" = hybrid ] && [ "$game_target_profile" = performance ]; then
                 begin_game_network_override || log "AI TCP game override could not start; leaving TCP as-is"
               fi
-              # Always request Android PERFORMANCE mode for the detected game,
-              # independent of whether the pre-game Hanni profile was Manual or Hybrid.
-              hanni_go_game_mode_apply_cached "$fg" >> "$LOG" 2>&1 || log "Android Game Mode PERFORMANCE unavailable; Hanni CPU/GPU guarded fallback remains active"
-
+              # Android Game Mode is optional; do not delay Hanni CPU Performance.
               log "configured game detected in foreground: $fg; switching temporarily to manual $game_target_profile (saved $game_old_mode/$game_old_profile)"
               date +%s > "$GAME_PROFILE_RETRY_STATE.tmp.$$" 2>/dev/null && chmod 600 "$GAME_PROFILE_RETRY_STATE.tmp.$$" 2>/dev/null && mv -f "$GAME_PROFILE_RETRY_STATE.tmp.$$" "$GAME_PROFILE_RETRY_STATE" 2>/dev/null || rm -f "$GAME_PROFILE_RETRY_STATE.tmp.$$"
               if set_config_pair MODE manual PROFILE "$game_target_profile"; then
@@ -408,6 +405,9 @@ while :; do
                   unset HANNIBOMB_AUTO_GAME_SESSION
                   apply_selected_profile >> "$LOG" 2>&1 || game_apply_rc=$?
                 fi
+                # Apply OEM Android Game Mode only after Hanni has attempted
+                # its mandatory Performance profile transition.
+                hanni_go_game_mode_apply_cached "$fg" >> "$LOG" 2>&1 || log "Android Game Mode PERFORMANCE unavailable; Hanni CPU/GPU guarded fallback remains active"
                 if [ "$game_apply_rc" = 0 ]; then
                   notify_game_session_once "$fg" "Game $fg terdeteksi. HanniBomb wajib menerapkan Performance. Proteksi termal Android/OEM/kernel tetap aktif." "HanniBomb · Game Mode"
                 else
@@ -598,7 +598,13 @@ while :; do
   # not change. apply_governor_profile uses the existing ownership journal and
   # preserves values that no longer match Hanni's ownership. It writes only
   # scaling_governor; CPU frequency limits and CPU/GPU frequency nodes are untouched.
-  if [ "$governor_reconcile_elapsed" -ge 30 ]; then
+  # Reconcile more often only while a game is active. The governor backend's
+  # read-only fast path avoids conflict scans and sysfs writes when already correct.
+  governor_reconcile_interval=30
+  if [ -n "$current_event_game" ] || [ -f "$GAME_OVERRIDE" ]; then
+    governor_reconcile_interval=10
+  fi
+  if [ "$governor_reconcile_elapsed" -ge "$governor_reconcile_interval" ]; then
     governor_reconcile_elapsed=0
     load_config
     if [ "$ENABLE_GOVERNOR_CONTROL" = 1 ] && [ ! -f "$GAME_OVERRIDE" ]; then

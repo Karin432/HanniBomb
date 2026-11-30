@@ -24,6 +24,12 @@
 - GPU Adaptive defaults ON but remains capability-, conflict-, thermal-, journal- and read-back-gated. It changes only a verified dynamic devfreq governor; unsupported or vendor-specific GPU/DDR nodes remain read-only. No GPU frequency floors/ceilings, DDR OPP forcing, SurfaceFlinger debug properties, or forced 120 Hz changes were introduced.
 - The former per-game Frame Stability/FPS target panel is replaced with Hanni Universal Game Stability. Android Game Mode is opportunistic and the universal guaranteed fallback is the Hanni Performance profile request—not a universal FPS cap or FPS intervention.
 
+### Game-entry governor handoff and reconciliation
+
+- The watcher now attempts Hanni's verified Performance governor/profile before invoking Android Game Mode PERFORMANCE. This prevents an early Android GameManager/PowerHAL transition from being immediately overwritten by Hanni's entry apply.
+- While a game is foregrounded, governor reconciliation runs at a bounded 10-second interval instead of the 30-second idle interval. The existing no-op read-back fast path avoids conflict scans, journal rewrites and sysfs writes when every CPU policy already matches.
+- The change remains governor-only: no CPU min/max locks, GPU/DDR OPP forcing, thermal-policy changes, cache dropping or forced refresh-rate writes. Android/OEM thermal protection remains authoritative.
+
 ### Balance+ multitasking
 
 - Balance+ baseline remains `schedutil`; its workload boost is independent from Game Auto and uses a separate configured governor.
