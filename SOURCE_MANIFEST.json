@@ -162,8 +162,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/ui/HanniManagerApp.kt",
-      "size_bytes": 34747,
-      "sha256": "fc0ff2f00a29fbab19a6fde2798ff3fc59a8e4a8dcf803ddd5caacd7cf610892"
+      "size_bytes": 45284,
+      "sha256": "37112d7880b8c1202103ffa4b499e695f7f1e17e66e77d9d686210ba48b8af60"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/ui/HanniManagerViewModel.kt",

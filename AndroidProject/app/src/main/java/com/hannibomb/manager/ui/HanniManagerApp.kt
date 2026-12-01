@@ -1,6 +1,37 @@
 package com.hannibomb.manager.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.absoluteValue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -108,11 +139,27 @@ private enum class HanniTab(val label: String) {
     HOME("Home"), GAMING("Gaming"), SYSTEM("System"), NETWORK("Network"), SETTINGS("Settings")
 }
 
+private val LocalHanniScrollToTop = compositionLocalOf { 0 }
+
 @Composable
 internal fun HanniManagerApp(activity: MainActivity, vm: HanniManagerViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    var selectedTabIndex by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { HanniTab.values().size })
+    val stateHolder = rememberSaveableStateHolder()
+    val scope = rememberCoroutineScope()
+    var scrollToTopSignal by remember { mutableIntStateOf(0) }
+    val navCollapsedState = remember { mutableStateOf(false) }
+    val navCollapsed by navCollapsedState
+    val navScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (abs(available.y) > 3f) navCollapsedState.value = available.y < 0f
+                return Offset.Zero
+            }
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val selectedTabIndex = pagerState.currentPage
 
     LaunchedEffect(Unit) { vm.refresh() }
     DisposableEffect(lifecycleOwner, vm) {
@@ -122,36 +169,102 @@ internal fun HanniManagerApp(activity: MainActivity, vm: HanniManagerViewModel =
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    BackHandler(enabled = selectedTabIndex != 0) { selectedTabIndex = 0 }
+    BackHandler(enabled = selectedTabIndex != 0) {
+        scope.launch { pagerState.animateScrollToPage(0) }
+    }
 
     MaterialTheme(colorScheme = HanniDarkScheme) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0xFF10131C), Color(0xFF171725), Color(0xFF10131B))))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF0D1018), Color(0xFF171827), Color(0xFF10121B))
+                    )
+                )
         ) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(250.dp)
-                    .background(Brush.radialGradient(listOf(Color(0x337F78D8), Color.Transparent)), CircleShape)
+                    .size(280.dp)
+                    .background(
+                        Brush.radialGradient(listOf(Color(0x337F78D8), Color.Transparent)),
+                        CircleShape
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .size(240.dp)
+                    .background(
+                        Brush.radialGradient(listOf(Color(0x2273E3E8), Color.Transparent)),
+                        CircleShape
+                    )
             )
             Scaffold(
                 containerColor = Color.Transparent,
+                topBar = {
+                    HanniFloatingTopBar(
+                        state = state,
+                        collapsed = navCollapsed,
+                        onRefresh = vm::refresh,
+                    )
+                },
                 bottomBar = {
                     HanniFloatingNavigation(
                         selectedIndex = selectedTabIndex,
-                        onSelect = { selectedTabIndex = it },
+                        collapsed = navCollapsed,
+                        onSelect = { index ->
+                            if (index == pagerState.currentPage) {
+                                scrollToTopSignal += 1
+                                navCollapsedState.value = false
+                            } else {
+                                scope.launch { pagerState.animateScrollToPage(index) }
+                            }
+                        },
                     )
                 },
             ) { innerPadding ->
-                Box(Modifier.fillMaxSize().padding(innerPadding)) {
-                    when (HanniTab.values()[selectedTabIndex]) {
-                        HanniTab.HOME -> HomePage(state, vm)
-                        HanniTab.GAMING -> GamingPage(state, vm)
-                        HanniTab.SYSTEM -> SystemPage(state, vm)
-                        HanniTab.NETWORK -> NetworkPage(state, vm)
-                        HanniTab.SETTINGS -> SettingsPage(state, vm, activity)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .nestedScroll(navScrollConnection)
+                ) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        beyondViewportPageCount = 1,
+                        key = { it },
+                    ) { page ->
+                        val pageOffset = (
+                            pagerState.currentPage - page + pagerState.currentPageOffsetFraction
+                        ).absoluteValue
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val progress = pageOffset.coerceIn(0f, 1f)
+                                    alpha = 1f - progress * 0.20f
+                                    scaleX = 1f - progress * 0.018f
+                                    scaleY = 1f - progress * 0.018f
+                                }
+                        ) {
+                            stateHolder.SaveableStateProvider(page) {
+                                CompositionLocalProvider(
+                                    LocalHanniScrollToTop provides
+                                        if (page == pagerState.currentPage) scrollToTopSignal else 0
+                                ) {
+                                    when (HanniTab.values()[page]) {
+                                        HanniTab.HOME -> HomePage(state, vm)
+                                        HanniTab.GAMING -> GamingPage(state, vm)
+                                        HanniTab.SYSTEM -> SystemPage(state, vm)
+                                        HanniTab.NETWORK -> NetworkPage(state, vm)
+                                        HanniTab.SETTINGS -> SettingsPage(state, vm, activity)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -168,15 +281,9 @@ private fun HomePage(state: HanniManagerUiState, vm: HanniManagerViewModel) {
         }.getOrNull()
     }
     PageColumn {
-        PageHeader(
-            title = "HanniBomb",
-            subtitle = "Gaming Performance Specialist",
-            refreshing = state.refreshing,
-            onRefresh = vm::refresh,
-        )
         FeedbackCard(state)
         GlassCard {
-            Box(Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(22.dp))) {
+            Box(Modifier.fillMaxWidth().height(148.dp).clip(RoundedCornerShape(22.dp))) {
                 if (banner != null) {
                     Image(bitmap = banner, contentDescription = "HanniBomb mascot banner", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
@@ -466,13 +573,18 @@ private fun SettingsPage(state: HanniManagerUiState, vm: HanniManagerViewModel, 
 
 @Composable
 private fun PageColumn(content: @Composable ColumnScope.() -> Unit) {
+    val scrollState = rememberScrollState()
+    val scrollToTopRequest = LocalHanniScrollToTop.current
+    LaunchedEffect(scrollToTopRequest) {
+        if (scrollToTopRequest > 0) scrollState.animateScrollTo(0)
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
-            .padding(top = 12.dp, bottom = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .verticalScroll(scrollState)
+            .padding(horizontal = 16.dp)
+            .padding(top = 10.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp),
         content = content,
     )
 }
@@ -525,16 +637,24 @@ private fun FeedbackCard(state: HanniManagerUiState) {
 private fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(25.dp),
-        color = HanniSurface.copy(alpha = 0.91f),
-        border = BorderStroke(1.dp, HanniBorder),
-        shadowElevation = 5.dp,
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xC91A2030),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.115f)),
+        shadowElevation = 2.dp,
     ) {
         Column(
             modifier = Modifier
-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.035f), Color.Transparent)))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.075f),
+                            Color.White.copy(alpha = 0.025f),
+                            Color.Transparent
+                        )
+                    )
+                )
                 .padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
         )
     }
@@ -548,17 +668,19 @@ private fun ProfileSelector(state: HanniManagerUiState, vm: HanniManagerViewMode
         "performance" to "Performance",
         "battery" to "Battery",
     )
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        profiles.forEach { (id, label) ->
-            FilterChip(
-                selected = state.value("SELECTED_PROFILE", state.value("PROFILE", "balanced")) == id,
-                onClick = { vm.setProfile(id) },
-                enabled = !state.busy,
-                label = { Text(label, fontSize = 12.sp) },
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        profiles.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (id, label) ->
+                    FilterChip(
+                        selected = state.value("SELECTED_PROFILE", state.value("PROFILE", "balanced")) == id,
+                        onClick = { vm.setProfile(id) },
+                        enabled = !state.busy,
+                        modifier = Modifier.weight(1f),
+                        label = { Text(label, fontSize = 12.sp, maxLines = 1) },
+                    )
+                }
+            }
         }
     }
 }
@@ -643,7 +765,81 @@ private fun StatusTag(label: String, active: Boolean) {
 }
 
 @Composable
-private fun HanniFloatingNavigation(selectedIndex: Int, onSelect: (Int) -> Unit) {
+private fun HanniFloatingTopBar(
+    state: HanniManagerUiState,
+    collapsed: Boolean,
+    onRefresh: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(top = 7.dp, bottom = 6.dp)
+            .animateContentSize(spring(dampingRatio = 0.88f, stiffness = 480f)),
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xCC1A2030),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        shadowElevation = 7.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = if (collapsed) 8.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(35.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(listOf(HanniCyan.copy(alpha = 0.24f), HanniViolet.copy(alpha = 0.22f)))
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Speed, contentDescription = null, tint = HanniCyan, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("HanniBomb", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                AnimatedVisibility(
+                    visible = !collapsed,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Text("Gaming Performance Specialist", color = HanniMuted, fontSize = 10.sp)
+                }
+            }
+            StatusTag(
+                label = when {
+                    state.statusOutput.contains("ERROR=") -> "OFFLINE"
+                    state.refreshing || state.statusOutput.isBlank() -> "SYNC"
+                    else -> "API 211"
+                },
+                active = !state.statusOutput.contains("ERROR=") && state.statusOutput.isNotBlank(),
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = !state.refreshing, onClick = onRefresh),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (state.refreshing) {
+                    CircularProgressIndicator(modifier = Modifier.size(17.dp), strokeWidth = 2.dp, color = HanniCyan)
+                } else {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh status", tint = HanniCyan, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HanniFloatingNavigation(
+    selectedIndex: Int,
+    collapsed: Boolean,
+    onSelect: (Int) -> Unit,
+) {
     val items = listOf(
         Triple(HanniTab.HOME, Icons.Rounded.Home, "Home"),
         Triple(HanniTab.GAMING, Icons.Rounded.SportsEsports, "Game"),
@@ -654,28 +850,77 @@ private fun HanniFloatingNavigation(selectedIndex: Int, onSelect: (Int) -> Unit)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 15.dp, vertical = 8.dp)
-            .navigationBarsPadding(),
-        shape = RoundedCornerShape(27.dp),
-        color = Color(0xE51D2230),
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .navigationBarsPadding()
+            .animateContentSize(spring(dampingRatio = 0.86f, stiffness = 520f)),
+        shape = RoundedCornerShape(30.dp),
+        color = Color(0xD01A2030),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.13f)),
-        shadowElevation = 12.dp,
+        shadowElevation = 9.dp,
     ) {
-        Row(Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            items.forEachIndexed { index, item ->
-                val active = selectedIndex == index
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(21.dp))
-                        .background(if (active) Color.White.copy(alpha = 0.12f) else Color.Transparent)
-                        .clickable { onSelect(index) }
-                        .padding(vertical = 9.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Icon(item.second, contentDescription = item.third, tint = if (active) HanniCyan else HanniMuted, modifier = Modifier.size(21.dp))
-                    Text(item.third, color = if (active) Color.White else HanniMuted, fontSize = 9.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (collapsed) 54.dp else 66.dp)
+                .padding(5.dp)
+        ) {
+            val tabWidth = maxWidth / items.size.toFloat()
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * selectedIndex.toFloat(),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 470f),
+                label = "Hanni tab indicator",
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .padding(2.dp)
+                    .clip(RoundedCornerShape(23.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.17f), HanniCyan.copy(alpha = 0.065f))
+                        )
+                    )
+            )
+            Row(Modifier.fillMaxSize()) {
+                items.forEachIndexed { index, item ->
+                    val active = selectedIndex == index
+                    val scale by animateFloatAsState(
+                        targetValue = if (active) 1.035f else 0.96f,
+                        animationSpec = spring(dampingRatio = 0.76f, stiffness = 520f),
+                        label = "Hanni tab scale",
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(23.dp))
+                            .clickable { onSelect(index) }
+                            .graphicsLayer { scaleX = scale; scaleY = scale },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            item.second,
+                            contentDescription = item.third,
+                            tint = if (active) HanniCyan else HanniMuted,
+                            modifier = Modifier.size(if (collapsed) 20.dp else 21.dp),
+                        )
+                        AnimatedVisibility(
+                            visible = !collapsed || active,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically(),
+                        ) {
+                            Text(
+                                item.third,
+                                color = if (active) Color.White else HanniMuted,
+                                fontSize = 9.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         }
