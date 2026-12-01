@@ -3,7 +3,7 @@
   "display_version": "1.2.3",
   "manager_version_code": 122,
   "module_api_version_code": 211,
-  "file_count": 159,
+  "file_count": 167,
   "files": [
     {
       "path": ".github/workflows/ci.yml",
@@ -52,8 +52,8 @@
     },
     {
       "path": "AndroidProject/app/build.gradle",
-      "size_bytes": 1302,
-      "sha256": "147d3f16bcf8204c377eb45881f8e8447b51f4748e67291d6587788e938ea94f"
+      "size_bytes": 2219,
+      "sha256": "c4a7d3fd958f0d205a733722a35b0626d933e48b6d434a069866dc3a32866e9d"
     },
     {
       "path": "AndroidProject/app/proguard-rules.pro",
@@ -62,8 +62,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/AndroidManifest.xml",
-      "size_bytes": 2734,
-      "sha256": "5fd627ab6d9e2c8c1a0e4e071024e77cfd8a09c3256cd5f11b262b70cc34b0dc"
+      "size_bytes": 2660,
+      "sha256": "43588caaac01b49c89d6b30ff0525db54a7bd53086cad0cab20015f1b0fb26f9"
     },
     {
       "path": "AndroidProject/app/src/main/assets/appui/flower-pattern.svg",
@@ -96,6 +96,11 @@
       "sha256": "4905518707dc1b70f39517da21456b706a34f97def9d37af57391323becb046c"
     },
     {
+      "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniForegroundNotificationConsumer.java",
+      "size_bytes": 6656,
+      "sha256": "c1c16ec14ec72a369e1b538cffc3c2764a3697371030b7ad52fb09f14b74df90"
+    },
+    {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniGalleryWebChromeClient.java",
       "size_bytes": 2277,
       "sha256": "60865ab322ec0e5f4ef145482eae6a59e3b6d4935688fd2ba5fe779fdd38fb8f"
@@ -107,8 +112,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniNativeBridge.java",
-      "size_bytes": 15398,
-      "sha256": "b94c1078979bf812360f57c4594439db2f8a7ba5090173af70d5b2cb838acf0a"
+      "size_bytes": 10707,
+      "sha256": "e06c3c6118d6ac64ad72d918f348059700b3b6849204fd7a11a049463dc5b86f"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniNotificationCenter.java",
@@ -126,14 +131,39 @@
       "sha256": "5aa0c2c11f1e2810fac19c553d69a7eb98c3cfd5273e1d301fc1d63ee331aa26"
     },
     {
+      "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniRootExecutor.java",
+      "size_bytes": 6356,
+      "sha256": "76a97dc6321d803fbf193f641235e5352516273f4a0de4c2acf93847dff9a394"
+    },
+    {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniToastReceiver.java",
       "size_bytes": 2822,
       "sha256": "62ff8fa0c83a706cba38be0b1e514c16fef72c07c457c7cc4e02ab2afa9e4320"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/MainActivity.java",
-      "size_bytes": 11927,
-      "sha256": "11a7f0bc28f2bd841f8571907949df46c3bcb27f39f0c1c3fa17ff5137414e63"
+      "size_bytes": 7523,
+      "sha256": "40b33653e7dea532bfeab3d5bec2e5565033a411798359da290ad7bd955e8298"
+    },
+    {
+      "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/data/HanniManagerRepository.kt",
+      "size_bytes": 925,
+      "sha256": "11cfd2b5a964aa76a75b77f6d86183009dc23f0c72955dc56f02ae313f1d049f"
+    },
+    {
+      "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/ui/HanniComposeHost.kt",
+      "size_bytes": 373,
+      "sha256": "c2ba45434e2de8b9d2f0dd462cbfce78213929b4246c5eca7830874ff4cb70cb"
+    },
+    {
+      "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/ui/HanniManagerApp.kt",
+      "size_bytes": 34747,
+      "sha256": "fc0ff2f00a29fbab19a6fde2798ff3fc59a8e4a8dcf803ddd5caacd7cf610892"
+    },
+    {
+      "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/ui/HanniManagerViewModel.kt",
+      "size_bytes": 6136,
+      "sha256": "67a0cf310957157e530d3f10b1d2171b65ec32a06645cf5150a799d78c9fb8e5"
     },
     {
       "path": "AndroidProject/app/src/main/res/drawable-nodpi/hanni_notification_photo.png",
@@ -162,13 +192,13 @@
     },
     {
       "path": "AndroidProject/build-debug.sh",
-      "size_bytes": 795,
-      "sha256": "3f36822567a4b9b2f816d9058bb23477e5220ea44bd0240f42eee45836a80079"
+      "size_bytes": 1097,
+      "sha256": "eed2c0e76f11ce57e4675b134834349de7933b9c1ab184283e6bb675415db673"
     },
     {
       "path": "AndroidProject/build.gradle",
-      "size_bytes": 73,
-      "sha256": "c3c0cf04da0fc239f391c774554d97d890018ab6e37e87cc62f6070d0c8c9909"
+      "size_bytes": 214,
+      "sha256": "065bc3f534c404c1166f520a7a55bdabad0b9a315624bda175c0d168abf7d40d"
     },
     {
       "path": "AndroidProject/gradle.properties",
@@ -501,6 +531,11 @@
       "sha256": "a137162811306fe62202a995046beca000c41f15e41569395719c6d3545f08ef"
     },
     {
+      "path": "NATIVE_MANAGER_ARCHITECTURE.md",
+      "size_bytes": 4284,
+      "sha256": "186489fb551c2ca94fb716e2965f2e59da34f88ca2b3528fe03b98f6e02e6e66"
+    },
+    {
       "path": "PATCH_AND_VALIDATION_REPORT_2026-11-24.md",
       "size_bytes": 5077,
       "sha256": "40a4b737c1733793081c8d9f89370b350bf7c04f56699248ac9d8fb8390e44a6"
@@ -567,8 +602,8 @@
     },
     {
       "path": "tools/test_azenith_manager_architecture.sh",
-      "size_bytes": 3610,
-      "sha256": "587805dec395f58559ed702662216045b27cdc894bdadb8c7fa1aeacf7f35123"
+      "size_bytes": 5693,
+      "sha256": "a8ea278894a2e6ee7d59661ca9dd76a5cc72724ce0c4727bdb8a7902b15c3479"
     },
     {
       "path": "tools/test_azenith_per_app_policy.sh",
@@ -666,14 +701,19 @@
       "sha256": "34f68aef34f410c7d8e27ab386f81ac5cb3c25a18bfbebb42b2e4d6862dc1d1e"
     },
     {
+      "path": "tools/test_native_compose_contract.sh",
+      "size_bytes": 2590,
+      "sha256": "94cd8c9be75d2537039d465c9643e43857bdb4ef41260ebaca3d6d38c77ce0ce"
+    },
+    {
       "path": "tools/test_notification_ack_idempotency.sh",
-      "size_bytes": 2967,
-      "sha256": "8217c1c64cd3bc8f930b628f45f3dcd7234fda19179330ab4d9bb382778bd5b3"
+      "size_bytes": 2861,
+      "sha256": "9fd3dd090835e165204bf273fcdda64ca40b127189c7402a516daa253d7d6a86"
     },
     {
       "path": "tools/test_notification_cold_start.sh",
-      "size_bytes": 3759,
-      "sha256": "40ba0133f76bd5bb9703ab289041a08e195470eec036af5a914915eb7eb3af18"
+      "size_bytes": 3357,
+      "sha256": "10d10f9dd31bf583951aa2baf866a83e03c3a14c6158f02f2d5397fd37a2574a"
     },
     {
       "path": "tools/test_notification_config_events.sh",
@@ -697,8 +737,8 @@
     },
     {
       "path": "tools/test_notification_presentation.sh",
-      "size_bytes": 2818,
-      "sha256": "4adc324656a6c23ddd82172d055ad92b0e0a8e13ad0bc96b66a1d18ea5190764"
+      "size_bytes": 2367,
+      "sha256": "8b0825adb0df45e5542dab7e68182e7389ccab34600e1446d2f62f488e9dfdcb"
     },
     {
       "path": "tools/test_notification_queue_bounds.sh",
@@ -742,8 +782,8 @@
     },
     {
       "path": "tools/test_root_bridge_backpressure.sh",
-      "size_bytes": 1221,
-      "sha256": "45ddf904c9c3e6201b98f430e374a4af4fdcc1903a48cfdac8d93a14939a0271"
+      "size_bytes": 1524,
+      "sha256": "041584de276ed4b3e07ec075eda3e7ccf9846e78da904ccedf7db6fcfc86dfec"
     },
     {
       "path": "tools/test_runtime_supervisor.sh",
@@ -752,8 +792,8 @@
     },
     {
       "path": "tools/test_status_auto_refresh.sh",
-      "size_bytes": 2199,
-      "sha256": "3e0bcc562e7ef8cc848de1c8cdf510ed2aa9290371cd2b07837fe0efe3ae574d"
+      "size_bytes": 1652,
+      "sha256": "ce0b0501716d7404bc4e36838327eba5aa646483b6e32838f7209729bbbe4729"
     },
     {
       "path": "tools/test_toast_intent_policy.sh",

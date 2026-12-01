@@ -67,11 +67,15 @@ final class HanniNotificationCenter {
         }
     }
 
+    static boolean areNotificationsEnabledCompat(NotificationManager manager) {
+        return manager != null && (Build.VERSION.SDK_INT < 24 || manager.areNotificationsEnabled());
+    }
+
     static boolean canPostEvents(Context context) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) return false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        if (manager == null || !manager.areNotificationsEnabled()) return false;
+        if (!areNotificationsEnabledCompat(manager)) return false;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = manager.getNotificationChannel(EVENT_CHANNEL);
             return channel != null && channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
@@ -174,6 +178,7 @@ final class HanniNotificationCenter {
     }
 
     private static void retireLegacyEventChannels(NotificationManager manager) {
+        if (Build.VERSION.SDK_INT < 26) return;
         for (String legacyId : LEGACY_EVENT_CHANNELS) {
             NotificationChannel legacy = manager.getNotificationChannel(legacyId);
             if (legacy == null) continue;

@@ -32,7 +32,8 @@ from pathlib import Path
 import sys
 r=Path(sys.argv[1]); bridge=(r/'KernelSUModuleSource/companion/root_bridge.sh').read_text(); java=(r/'AndroidProject/app/src/main/java/com/hannibomb/manager/HanniNotificationRelayService.java').read_text()
 assert 'if [ "$module_notifications" = 0 ]; then' in bridge and 'notification_lifecycle_allowed' in bridge
-assert 'events.removeIf(event -> !isNotificationLifecycleEvent(event))' in java
+assert 'for (java.util.Iterator<QueuedEvent> it = events.iterator(); it.hasNext();)' in java
+assert 'if (!isNotificationLifecycleEvent(it.next())) it.remove();' in java
 print('PASS: foreground/root bridge and background native relay both enforce OFF-state lifecycle-only delivery')
 PYSTATIC
 echo 'PASS: notifications OFF prunes stale backlog and retains only its confirmation event'

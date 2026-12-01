@@ -92,7 +92,7 @@ public final class HanniNotificationRelayService extends Service {
                 != PackageManager.PERMISSION_GRANTED) return "permission_required";
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return "unknown";
-        if (!manager.areNotificationsEnabled()) return "app_blocked";
+        if (!HanniNotificationCenter.areNotificationsEnabledCompat(manager)) return "app_blocked";
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel serviceChannel = manager.getNotificationChannel(SERVICE_CHANNEL);
             if (serviceChannel == null) return "unknown";
@@ -285,7 +285,9 @@ public final class HanniNotificationRelayService extends Service {
                 // Defense in depth: only lifecycle confirmations may pass while
                 // the module preference is OFF. Both queue poll implementations
                 // also prune non-lifecycle backlog before reporting pending events.
-                events.removeIf(event -> !isNotificationLifecycleEvent(event));
+                for (java.util.Iterator<QueuedEvent> it = events.iterator(); it.hasNext();) {
+                    if (!isNotificationLifecycleEvent(it.next())) it.remove();
+                }
             }
             if (output.contains("MANAGER_MODULE_PRESENT=0") && output.contains("MANAGER_QUEUE_PENDING=0")) {
                 // The module has been removed and its final OFF event is drained.
@@ -368,9 +370,8 @@ public final class HanniNotificationRelayService extends Service {
             Thread readerThread = new Thread(outputTask, "HanniBomb-RootBridgeOutput");
             readerThread.setDaemon(true);
             readerThread.start();
-            if (!process.waitFor(6, TimeUnit.SECONDS)) {
+            if (!HanniProcessCompat.waitFor(process, 6000L)) {
                 Log.w(TAG, "RootBridge " + operation + " timed out; queued events remain pending");
-                process.destroyForcibly();
                 outputTask.cancel(true);
                 return null;
             }
@@ -384,7 +385,7 @@ public final class HanniNotificationRelayService extends Service {
             return output;
         } catch (Exception e) {
             Log.w(TAG, "Root bridge invocation failed", e);
-            if (process != null) process.destroyForcibly();
+            if (process != null) process.destroy();
             if (outputTask != null) outputTask.cancel(true);
             return null;
         }

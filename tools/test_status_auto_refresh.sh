@@ -1,26 +1,24 @@
-#!/system/bin/sh
+#!/bin/sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-UI="$ROOT/AndroidProject/app/src/main/assets/appui/index.html"
-MIRROR="$ROOT/KernelSUModuleSource/companion/appui/index.html"
 MAIN="$ROOT/AndroidProject/app/src/main/java/com/hannibomb/manager/MainActivity.java"
-python3 - "$UI" "$MIRROR" "$MAIN" <<'PY'
+HOST="$ROOT/AndroidProject/app/src/main/java/com/hannibomb/manager/ui/HanniComposeHost.kt"
+APP="$ROOT/AndroidProject/app/src/main/java/com/hannibomb/manager/ui/HanniManagerApp.kt"
+VM="$ROOT/AndroidProject/app/src/main/java/com/hannibomb/manager/ui/HanniManagerViewModel.kt"
+python3 - "$MAIN" "$HOST" "$APP" "$VM" <<'PY'
 from pathlib import Path
 import sys
-ui, mirror, main = (Path(p).read_text() for p in sys.argv[1:])
+main, host, app, vm = (Path(p).read_text() for p in sys.argv[1:])
 checks = {
-    'status poll runs every fifteen seconds while visible': 'const STATUS_AUTO_REFRESH_MS=15000;' in ui and 'setInterval(()=>{\n    if(canAutoRefreshStatus())refreshStatus();' in ui,
-    'status polling pauses during pending actions and input editing': "document.visibilityState!=='visible'||tcpApplyPending||pendingActionChannels.size>0" in ui and "active.tagName" in ui,
-    'status refresh uses single-flight queue rather than overlapping root calls': 'if(statusRefreshInFlight){statusRefreshQueued=true;return;}' in ui,
-    'automatic status refresh starts on Manager bootstrap': 'setDot(bridgeReady,null);startAutomaticStatusRefresh();' in ui,
-    'Android Activity resume requests a direct latest-status refresh': 'requestLatestWebStatus(webView);' in main and 'window.hanniRefreshStatusNow();' in main,
-    'WebView page completion also triggers a fresh status read': 'onPageFinished(WebView view, String url)' in main and 'requestLatestWebStatus(view);' in main,
-    'immediate refresh cancels the scheduled timer and queues an urgent follow-up': 'window.hanniRefreshStatusNow=requestImmediateStatusRefresh;' in ui and 'statusRefreshQueuedImmediate=true;' in ui and 'statusRefreshQueuedImmediate?0:fallbackDelay' in ui,
-    'successful actions request status refresh without the old 180 ms delay': 'if(opts.refreshDelay===undefined)requestImmediateStatusRefresh();' in ui,
-    'dashboard uses lightweight read-only status path': 'HANNIBOMB_FAST_SENSORS=1 select_profile' in (Path(sys.argv[1]).parents[6] / 'KernelSUModuleSource/manager-api.sh').read_text(),
-    'WebUI mirror is byte-identical': ui == mirror,
+    'launcher Activity hosts native Compose rather than WebView': 'ComposeView composeView = new ComposeView(this);' in main and 'WebView' not in main and 'HanniNativeBridge' not in main,
+    'Activity resume still refreshes the foreground lease': 'updateForegroundLease(true);' in main,
+    'Activity pause still releases the foreground lease': 'updateForegroundLease(false);' in main,
+    'Compose host attaches the native Hanni manager': 'view.setContent { HanniManagerApp(activity) }' in host,
+    'Compose lifecycle refreshes status when returning to foreground': 'Lifecycle.Event.ON_RESUME) vm.refresh()' in app,
+    'initial composition requests a status snapshot': 'LaunchedEffect(Unit) { vm.refresh() }' in app,
+    'ViewModel reads status through the repository': 'repository.execute(listOf("status"))' in vm,
+    'successful mutating actions trigger status reconciliation': 'if (result.succeeded) refresh()' in vm,
 }
-for label, ok in checks.items():
-    print(('PASS' if ok else 'FAIL') + ': ' + label)
+for label, ok in checks.items(): print(('PASS' if ok else 'FAIL') + ': ' + label)
 if not all(checks.values()): raise SystemExit(1)
 PY

@@ -18,5 +18,13 @@ case "$GRADLE_VERSION" in
     exit 2
     ;;
 esac
-"$GRADLE_BIN" --no-daemon :app:assembleDebug
+AAPT2_OVERRIDE="${AAPT2_BIN:-}"
+if [ -z "$AAPT2_OVERRIDE" ] && [ -n "${PREFIX:-}" ] && [ -x "$PREFIX/bin/aapt2" ]; then
+  AAPT2_OVERRIDE="$PREFIX/bin/aapt2"
+fi
+if [ -n "$AAPT2_OVERRIDE" ]; then
+  "$GRADLE_BIN" -Pandroid.aapt2FromMavenOverride="$AAPT2_OVERRIDE" --no-daemon :app:assembleDebug
+else
+  "$GRADLE_BIN" --no-daemon :app:assembleDebug
+fi
 echo "APK: app/build/outputs/apk/debug/app-debug.apk"

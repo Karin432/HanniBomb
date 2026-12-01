@@ -1,4 +1,4 @@
-#!/system/bin/sh
+#!/bin/sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/hb-notif-coldstart.XXXXXX")
@@ -16,8 +16,7 @@ ln -s "$TMP/real/event.$now.4" "$TMP/data/manager_notifications/event.$now.4"
 python3 - "$HELPER" "$TMP/helper.sh" "$TMP/data" <<'PY'
 from pathlib import Path
 import sys
-src=Path(sys.argv[1]).read_text()
-src=src.replace('DATA_DIR=/data/adb/hannibomb', 'DATA_DIR='+sys.argv[3])
+src=Path(sys.argv[1]).read_text().replace('DATA_DIR=/data/adb/hannibomb', 'DATA_DIR='+sys.argv[3])
 Path(sys.argv[2]).write_text(src)
 PY
 sh "$TMP/helper.sh" manager-notification-discard > "$TMP/discard.out"
@@ -33,18 +32,16 @@ from pathlib import Path
 import sys
 r=Path(sys.argv[1])
 bridge=(r/'KernelSUModuleSource/companion/root_bridge.sh').read_text()
-java=(r/'AndroidProject/app/src/main/java/com/hannibomb/manager/HanniNativeBridge.java').read_text()
+foreground=(r/'AndroidProject/app/src/main/java/com/hannibomb/manager/HanniForegroundNotificationConsumer.java').read_text()
 html=(r/'AndroidProject/app/src/main/assets/appui/index.html').read_text()
 activity=(r/'AndroidProject/app/src/main/java/com/hannibomb/manager/MainActivity.java').read_text()
-assert 'manager-notification-discard)' in bridge and 'manager-notification-discard' in java
-assert 'managerNotificationSessionPrepared=true' in html
-assert html.index('if(!await prepareManagerNotificationSession())return null;') < html.index("bridgeExec(moduleArgs(['manager-notification-poll']))")
-assert 'managerForeground = true;' in activity
-assert 'managerNotificationBlockedNoticeShown' not in html and 'managerNotificationDeliveryNoticeShown' not in html
-assert "HanniBomb OFF" in (r/'KernelSUModuleSource/companion/manager_notification_bridge.sh').read_text()
-assert '.toastarea{display:none!important}' in html and "const status=$('actionStatus')" in html
-assert "document.createElement('div');el.className='toast'" not in html and 'pendingToast' not in html
+assert 'manager-notification-discard)' in bridge and 'manager-notification-discard' in foreground
+assert 'manager-notification-poll' in foreground and 'manager-notification-ack' in foreground
+assert 'sessionPrepared' in foreground
+assert 'managerForeground = true;' in activity and 'notificationConsumer.start();' in activity
+assert 'notificationConsumer.stop();' in activity
+assert 'prepareManagerNotificationSession()' in html
 assert (r/'AndroidProject/app/src/main/assets/appui/index.html').read_bytes()==(r/'KernelSUModuleSource/companion/appui/index.html').read_bytes()
-print('PASS: Manager startup discards stale events before polling, blocks relay drain, and removes bottom floating toasts while keeping inline action feedback and final OFF event')
+print('PASS: native cold start discards stale backlog once per process, polls/ACKs live events, and yields to relay on pause')
 PY
-echo 'PASS: cold-start discard removes stale feature events but preserves final OFF, temp files, and symlink targets'
+echo 'PASS: cold-start discard preserves the final OFF event, temporary files, and symlink targets'
