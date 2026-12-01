@@ -113,23 +113,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hannibomb.manager.MainActivity
 
-private val HanniBackground = Color(0xFF0F1118)
-private val HanniSurface = Color(0xFF1A1E29)
-private val HanniSurfaceRaised = Color(0xFF222838)
-private val HanniCyan = Color(0xFF73E3E8)
-private val HanniViolet = Color(0xFFB7A4FF)
-private val HanniPink = Color(0xFFFFA7CF)
-private val HanniMuted = Color(0xFF9AA4B8)
-private val HanniBorder = Color.White.copy(alpha = 0.105f)
+// Sakura Gold Liquid Glass palette: espresso base, antique-gold highlights,
+// bronze secondary accents and a restrained sakura-pink detail.
+private val HanniBackground = Color(0xFF100D08)
+private val HanniSurface = Color(0xFF1D1911)
+private val HanniSurfaceRaised = Color(0xFF292318)
+private val HanniCyan = Color(0xFFE5C477)
+private val HanniViolet = Color(0xFFC89A58)
+private val HanniPink = Color(0xFFE2A8B2)
+private val HanniMuted = Color(0xFFB7AA91)
+private val HanniBorder = Color(0xFFE9D39E).copy(alpha = 0.18f)
 private val HanniDarkScheme = darkColorScheme(
     primary = HanniCyan,
-    onPrimary = Color(0xFF071417),
+    onPrimary = Color(0xFF1B150A),
     secondary = HanniViolet,
     tertiary = HanniPink,
     background = HanniBackground,
-    onBackground = Color(0xFFF3F5FA),
+    onBackground = Color(0xFFF7F1E5),
     surface = HanniSurface,
-    onSurface = Color(0xFFF3F5FA),
+    onSurface = Color(0xFFF7F1E5),
     surfaceVariant = HanniSurfaceRaised,
     onSurfaceVariant = HanniMuted,
     outline = HanniBorder,
@@ -144,6 +146,14 @@ private val LocalHanniScrollToTop = compositionLocalOf { 0 }
 @Composable
 internal fun HanniManagerApp(activity: MainActivity, vm: HanniManagerViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current
+    val floralBackdrop = remember {
+        runCatching {
+            appContext.assets.open("appui/hanni-floral-dark.webp").use {
+                BitmapFactory.decodeStream(it)?.asImageBitmap()
+            }
+        }.getOrNull()
+    }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { HanniTab.values().size })
     val stateHolder = rememberSaveableStateHolder()
     val scope = rememberCoroutineScope()
@@ -179,16 +189,24 @@ internal fun HanniManagerApp(activity: MainActivity, vm: HanniManagerViewModel =
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0xFF0D1018), Color(0xFF171827), Color(0xFF10121B))
+                        listOf(Color(0xFF0B0906), Color(0xFF1B160E), Color(0xFF100D08))
                     )
                 )
         ) {
+            if (floralBackdrop != null) {
+                Image(
+                    bitmap = floralBackdrop,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.17f },
+                )
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(280.dp)
                     .background(
-                        Brush.radialGradient(listOf(Color(0x337F78D8), Color.Transparent)),
+                        Brush.radialGradient(listOf(Color(0x33B18A43), Color.Transparent)),
                         CircleShape
                     )
             )
@@ -197,7 +215,7 @@ internal fun HanniManagerApp(activity: MainActivity, vm: HanniManagerViewModel =
                     .align(Alignment.BottomStart)
                     .size(240.dp)
                     .background(
-                        Brush.radialGradient(listOf(Color(0x2273E3E8), Color.Transparent)),
+                        Brush.radialGradient(listOf(Color(0x22A65E72), Color.Transparent)),
                         CircleShape
                     )
             )
@@ -277,64 +295,330 @@ private fun HomePage(state: HanniManagerUiState, vm: HanniManagerViewModel) {
     val context = LocalContext.current
     val banner = remember {
         runCatching {
-            context.assets.open("appui/mascot-banner.webp").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+            context.assets.open("appui/mascot-banner.webp").use {
+                BitmapFactory.decodeStream(it)?.asImageBitmap()
+            }
         }.getOrNull()
     }
     PageColumn {
-        FeedbackCard(state)
+        // Greeting-led hero, warm olive/gold tint and a fine translucent glass rim.
         GlassCard {
-            Box(Modifier.fillMaxWidth().height(148.dp).clip(RoundedCornerShape(22.dp))) {
+            Box(Modifier.fillMaxWidth().height(224.dp).clip(RoundedCornerShape(24.dp))) {
                 if (banner != null) {
-                    Image(bitmap = banner, contentDescription = "HanniBomb mascot banner", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Image(
+                        bitmap = banner,
+                        contentDescription = "HanniBomb mascot banner",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 } else {
-                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF27344A), Color(0xFF39304F), Color(0xFF202B3B)))))
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF5B4929), Color(0xFF8B7040), Color(0xFF251E12))
+                            )
+                        )
+                    )
                 }
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xCC10131D), Color(0x3310131D), Color(0x9910131D)))))
-                Column(Modifier.align(Alignment.CenterStart).padding(18.dp)) {
-                    Text("HANNI PERFORMANCE", color = HanniCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Play smooth.\nStay in control.", color = Color.White, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(7.dp))
-                    Text("Adaptive control · Safety first", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp)
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xE518140B), Color(0x553A2D17), Color(0xC916120A))
+                        )
+                    )
+                )
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(Color(0x20F1D99A), Color.Transparent, Color(0xAA100C07))
+                        )
+                    )
+                )
+                Column(
+                    Modifier.align(Alignment.CenterStart).padding(horizontal = 19.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text(
+                        "HANNI PERFORMANCE SPECIALIST",
+                        color = Color(0xFFF0D58F),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.45.sp,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "Hai, aku Hanni!",
+                        color = Color(0xFFFFF7E9),
+                        fontSize = 27.sp,
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "Aku temani gamingmu tetap smooth dan aman.",
+                        color = Color.White.copy(alpha = 0.88f),
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0x55251D10),
+                        border = BorderStroke(1.dp, Color(0x66F0D58F)),
+                    ) {
+                        Text(
+                            "ADAPTIVE PERFORMANCE  ·  SAFETY FIRST",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            color = Color(0xFFF2DDAA),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.45.sp,
+                        )
+                    }
                 }
                 Surface(
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.30f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    color = Color(0xB5262013),
+                    border = BorderStroke(1.dp, HanniBorder),
                 ) {
-                    Text("v1.2.3", modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "v1.2.3",
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        color = Color(0xFFFFF4D9),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
-        SectionHeading("Performance profile", "Pilih profil sesuai aktivitas")
+        FeedbackCard(state)
+
+        SectionHeading("Hanni Performance Specialist", "Ringkasan perangkat dan kendali utama")
+        GlassCard {
+            Text(
+                "Performa adaptif, kontrol yang aman",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "HanniBomb menyesuaikan profil berdasarkan aktivitas. Status yang belum tersedia tetap ditampilkan sebagai belum terbaca, bukan dianggap aktif.",
+                color = HanniMuted,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SummaryTile(
+                "PROFILE",
+                profileName(state.value("SELECTED_PROFILE", state.value("PROFILE", "unknown"))),
+                Icons.Rounded.Speed,
+                Modifier.weight(1f),
+            )
+            SummaryTile(
+                "SOC TEMP",
+                temperature(state.fields["THERMAL_SOC_TENTHS"]),
+                Icons.Rounded.Thermostat,
+                Modifier.weight(1f),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SummaryTile(
+                "GAME AUTO",
+                if (state.enabled("ENABLE_GAME_AUTO_PROFILE")) "Active" else "Off",
+                Icons.Rounded.SportsEsports,
+                Modifier.weight(1f),
+            )
+            SummaryTile(
+                "BATTERY",
+                state.value("BATTERY_LEVEL", "—") + if (state.fields.containsKey("BATTERY_LEVEL")) "%" else "",
+                Icons.Rounded.BatteryChargingFull,
+                Modifier.weight(1f),
+            )
+        }
+
+        SectionHeading("Hanni Boost Profile", "Pilih profil sesuai aktivitas harian")
         ProfileSelector(state, vm)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SummaryTile("PROFILE", profileName(state.value("SELECTED_PROFILE", state.value("PROFILE", "unknown"))), Icons.Rounded.Speed, Modifier.weight(1f))
-            SummaryTile("GAME AUTO", if (state.enabled("ENABLE_GAME_AUTO_PROFILE")) "Active" else "Off", Icons.Rounded.SportsEsports, Modifier.weight(1f))
+
+        SectionHeading("Gaming Performance", "Game Auto dan workload adaptif")
+        NativeToggleCard(
+            title = "Game Auto",
+            description = "Alihkan profil saat sesi game terdeteksi dan pulihkan profil setelah sesi selesai.",
+            checked = state.enabled("ENABLE_GAME_AUTO_PROFILE"),
+            enabled = !state.busy,
+            onCheckedChange = vm::setGameAuto,
+        )
+        NativeToggleCard(
+            title = "Adaptive Workload",
+            description = "Sesuaikan workload berdasarkan kondisi perangkat dan beban aplikasi.",
+            checked = state.enabled("AI_ADAPTIVE"),
+            enabled = !state.busy,
+            onCheckedChange = vm::setAdaptive,
+        )
+        NativeToggleCard(
+            title = "Adaptive GPU",
+            description = "Kontrol GPU adaptif mengikuti kapabilitas perangkat dan jalur recovery module.",
+            checked = state.enabled("ENABLE_GPU_ADAPTIVE"),
+            enabled = !state.busy,
+            onCheckedChange = vm::setGpuAdaptive,
+        )
+        GlassCard {
+            Text("Hanni AI Advisor", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text("State: ${state.value("CORE_AI_STATE", "advisory / unavailable")}", color = HanniCyan, fontSize = 12.sp)
+            Text(
+                "Workload: ${state.value("CORE_AI_WORKLOAD", "—")}  ·  Risk: ${state.value("CORE_AI_RISK_SCORE", "—")}",
+                color = HanniMuted,
+                fontSize = 11.sp,
+            )
+            Text(
+                "Recommended: ${profileName(state.value("CORE_RECOMMENDED_PROFILE", "—"))}  ·  Confidence: ${state.value("CORE_AI_CONFIDENCE", "—")}",
+                color = HanniMuted,
+                fontSize = 11.sp,
+            )
+            Text(
+                state.value("CORE_DECISION_REASON", "Advisor membaca snapshot aman terakhir dari module."),
+                color = HanniMuted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SummaryTile("ADAPTIVE", onOff(state.value("AI_ADAPTIVE", "0")), Icons.Rounded.AutoAwesome, Modifier.weight(1f))
-            SummaryTile("GPU AI", onOff(state.value("ENABLE_GPU_ADAPTIVE", "0")), Icons.Rounded.MonitorHeart, Modifier.weight(1f))
+
+        SectionHeading("Hanni Memory Intelligence", "Kontrol eksplisit dengan pemulihan konfigurasi")
+        GlassCard {
+            Text("Memory Controller", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Memory profile · ${state.value("MEMORY_PROFILE", "check status")}",
+                color = HanniMuted,
+                fontSize = 11.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { vm.setMemoryController(true) },
+                    enabled = !state.busy,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Enable") }
+                OutlinedButton(
+                    onClick = { vm.setMemoryController(false) },
+                    enabled = !state.busy,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Restore") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { vm.setMemoryWhitelist(true) },
+                    enabled = !state.busy,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Whitelist ON") }
+                OutlinedButton(
+                    onClick = { vm.setMemoryWhitelist(false) },
+                    enabled = !state.busy,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Whitelist OFF") }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                listOf("auto", "performance", "multitasking", "stability", "default").forEach { profile ->
+                    FilterChip(
+                        selected = state.value("MEMORY_PROFILE", "unknown") == profile,
+                        onClick = { vm.setMemoryProfile(profile) },
+                        enabled = !state.busy,
+                        label = { Text(profile.replaceFirstChar { it.uppercase() }, fontSize = 11.sp) },
+                    )
+                }
+            }
+            DiagnosticButton("Memory Controller status", Icons.Rounded.Memory, !state.busy) {
+                vm.diagnostic(listOf("memory-controller", "status"), "HanniMemory status")
+            }
         }
+
+        SectionHeading("Display & HanniTouch", "Read-only sampai kapabilitas driver tervalidasi")
+        GlassCard {
+            Text("Display intelligence", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Preset warna, frame pacing, dan HanniTouch ditampilkan melalui status module. Tidak ada pemaksaan refresh rate atau tuning driver yang belum tervalidasi.",
+                color = HanniMuted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            DiagnosticButton("Color enhancer status", Icons.Rounded.MonitorHeart, !state.busy) {
+                vm.diagnostic(listOf("color", "status"), "Color enhancer status")
+            }
+            DiagnosticButton("Frame pacing status", Icons.Rounded.Speed, !state.busy) {
+                vm.diagnostic(listOf("frame-pacing", "status"), "Frame pacing status")
+            }
+            DiagnosticButton("HanniTouch status", Icons.Rounded.Memory, !state.busy) {
+                vm.diagnostic(listOf("touch-power", "status"), "HanniTouch status")
+            }
+        }
+
+        SectionHeading("Network Intelligence", "Automatic tuning · no manual TCP selector")
+        NativeToggleCard(
+            title = "Network Auto",
+            description = "Profil jaringan adaptif untuk game, multitasking, dan penggunaan normal.",
+            checked = state.enabled("ENABLE_NETWORK_AUTO_PROFILE"),
+            enabled = !state.busy,
+            onCheckedChange = vm::setNetworkAuto,
+        )
+        NativeToggleCard(
+            title = "Wi-Fi scan throttle",
+            description = "Gunakan kebijakan scan latar yang disimpan module dan dibaca balik dari Android.",
+            checked = state.enabled("ENABLE_WIFI_SCAN_THROTTLE"),
+            enabled = !state.busy,
+            onCheckedChange = vm::setWifiThrottle,
+        )
+        GlassCard {
+            DiagnosticButton("DNS status", Icons.Rounded.Wifi, !state.busy) {
+                vm.diagnostic(listOf("dns-status"), "DNS status")
+            }
+            DiagnosticButton("TCP status", Icons.Rounded.Speed, !state.busy) {
+                vm.diagnostic(listOf("tcp-status"), "TCP status")
+            }
+        }
+
+        SectionHeading("Safety & Recovery", "Proteksi konflik dan kontrol pemulihan")
         GlassCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Security, contentDescription = null, tint = HanniCyan, modifier = Modifier.size(27.dp))
+                Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
+                    Text("Hanni Safety Guard", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Ownership tuning tetap pada watcher module. Kontrol yang belum tervalidasi tidak dipaksakan.",
+                        color = HanniMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+            }
+            Text(
+                "Conflict Protection · ${if (state.enabled("ENABLE_CONFLICT_PROTECTION")) "ON" else "OFF"}    Boot Guard · ${if (state.enabled("ENABLE_BOOT_GUARD")) "ON" else "OFF"}",
+                color = HanniCyan,
+                fontSize = 11.sp,
+            )
+        }
+
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Module connection", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Spacer(Modifier.height(4.dp))
                     Text(
                         state.value("MODULE_API", "KernelSU RootBridge · API 211"),
                         color = HanniMuted,
                         fontSize = 12.sp,
                     )
                     Text(
-                        if (state.statusOutput.contains("ERROR=")) "RootBridge perlu diperiksa" else if (state.statusOutput.isBlank()) "Menunggu status perangkat" else "Status perangkat berhasil dibaca",
+                        if (state.statusOutput.contains("ERROR=")) "RootBridge perlu diperiksa"
+                        else if (state.statusOutput.isBlank()) "Menunggu status perangkat"
+                        else "Status perangkat berhasil dibaca",
                         color = if (state.statusOutput.contains("ERROR=")) HanniPink else HanniCyan,
                         fontSize = 11.sp,
                     )
                 }
-                if (state.refreshing) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = HanniCyan)
-                else Icon(Icons.Rounded.Security, contentDescription = null, tint = HanniCyan, modifier = Modifier.size(28.dp))
+                if (state.refreshing) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = HanniCyan)
+                } else {
+                    Icon(Icons.Rounded.Security, contentDescription = null, tint = HanniCyan, modifier = Modifier.size(28.dp))
+                }
             }
         }
     }
@@ -625,7 +909,7 @@ private fun FeedbackCard(state: HanniManagerUiState) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(15.dp),
-            color = HanniSurfaceRaised.copy(alpha = 0.90f),
+            color = Color(0xE52C2418),
             border = BorderStroke(1.dp, HanniBorder),
         ) {
             Text(state.feedback, modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = HanniCyan, fontSize = 11.sp)
@@ -638,8 +922,8 @@ private fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = Color(0xC91A2030),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.115f)),
+        color = Color(0xD91C180F),
+        border = BorderStroke(1.dp, HanniBorder),
         shadowElevation = 2.dp,
     ) {
         Column(
@@ -647,8 +931,8 @@ private fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.075f),
-                            Color.White.copy(alpha = 0.025f),
+                            Color(0x26E8D09A),
+                            Color(0x0DD1AB68),
                             Color.Transparent
                         )
                     )
@@ -778,8 +1062,8 @@ private fun HanniFloatingTopBar(
             .padding(top = 7.dp, bottom = 6.dp)
             .animateContentSize(spring(dampingRatio = 0.88f, stiffness = 480f)),
         shape = RoundedCornerShape(24.dp),
-        color = Color(0xCC1A2030),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        color = Color(0xD9231D12),
+        border = BorderStroke(1.dp, HanniBorder),
         shadowElevation = 7.dp,
     ) {
         Row(
@@ -791,7 +1075,7 @@ private fun HanniFloatingTopBar(
                     .size(35.dp)
                     .clip(CircleShape)
                     .background(
-                        Brush.linearGradient(listOf(HanniCyan.copy(alpha = 0.24f), HanniViolet.copy(alpha = 0.22f)))
+                        Brush.linearGradient(listOf(HanniCyan.copy(alpha = 0.30f), HanniPink.copy(alpha = 0.22f)))
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -854,8 +1138,8 @@ private fun HanniFloatingNavigation(
             .navigationBarsPadding()
             .animateContentSize(spring(dampingRatio = 0.86f, stiffness = 520f)),
         shape = RoundedCornerShape(30.dp),
-        color = Color(0xD01A2030),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.13f)),
+        color = Color(0xE020190F),
+        border = BorderStroke(1.dp, HanniBorder),
         shadowElevation = 9.dp,
     ) {
         BoxWithConstraints(
@@ -879,7 +1163,7 @@ private fun HanniFloatingNavigation(
                     .clip(RoundedCornerShape(23.dp))
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.17f), HanniCyan.copy(alpha = 0.065f))
+                            listOf(Color(0x38E8D098), HanniCyan.copy(alpha = 0.10f))
                         )
                     )
             )

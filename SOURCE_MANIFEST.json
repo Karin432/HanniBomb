@@ -147,8 +147,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/MainActivity.java",
-      "size_bytes": 7533,
-      "sha256": "874d6773d5e37337f6ba562964a54e715a8fee4936f8469c7738bb4d6f3bf790"
+      "size_bytes": 7531,
+      "sha256": "8ccb74396738b75ad11c7dc01b867d89bb08456a308048ba6e4af9e9c107473c"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/data/HanniManagerRepository.kt",
@@ -162,8 +162,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/ui/HanniManagerApp.kt",
-      "size_bytes": 45284,
-      "sha256": "37112d7880b8c1202103ffa4b499e695f7f1e17e66e77d9d686210ba48b8af60"
+      "size_bytes": 56961,
+      "sha256": "e1906196ef94f6cc62f4f02d7eea6435e2358d8e5a2e0f8eb73823fd15a891ee"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/ui/HanniManagerViewModel.kt",

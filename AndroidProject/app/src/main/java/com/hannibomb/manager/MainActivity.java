@@ -34,8 +34,8 @@ public final class MainActivity extends ComponentActivity {
         managerForeground = true;
 
         Window window = getWindow();
-        window.setStatusBarColor(Color.rgb(15, 17, 24));
-        window.setNavigationBarColor(Color.rgb(15, 17, 24));
+        window.setStatusBarColor(Color.rgb(16, 13, 8));
+        window.setNavigationBarColor(Color.rgb(16, 13, 8));
         if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
 
         createNotificationChannels();
