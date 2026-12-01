@@ -3,7 +3,7 @@
   "display_version": "1.2.3",
   "manager_version_code": 122,
   "module_api_version_code": 211,
-  "file_count": 167,
+  "file_count": 168,
   "files": [
     {
       "path": ".github/workflows/ci.yml",
@@ -97,8 +97,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniForegroundNotificationConsumer.java",
-      "size_bytes": 6656,
-      "sha256": "c1c16ec14ec72a369e1b538cffc3c2764a3697371030b7ad52fb09f14b74df90"
+      "size_bytes": 6799,
+      "sha256": "6507921c9b229ae7a59227d762a5b6a9a44ced4f61abff6846b2408fbc288207"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniGalleryWebChromeClient.java",
@@ -112,13 +112,13 @@
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniNativeBridge.java",
-      "size_bytes": 10707,
-      "sha256": "e06c3c6118d6ac64ad72d918f348059700b3b6849204fd7a11a049463dc5b86f"
+      "size_bytes": 10748,
+      "sha256": "9e3d6699b3b0cd0bbd8e6588f9d089711b67140e2ca2b11217e1744a41ef3980"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniNotificationCenter.java",
-      "size_bytes": 9695,
-      "sha256": "cd218f2344f8d70a58a33c5383bb89d58b3bcdfc3b014e7388b26f9a8ff11699"
+      "size_bytes": 9917,
+      "sha256": "f22af00f88055a84889a79b3cabd077d392aa2d35fc83c4133f166475565b58c"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniNotificationDeliveryStore.java",
@@ -127,13 +127,18 @@
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniNotificationRelayService.java",
-      "size_bytes": 22253,
-      "sha256": "5aa0c2c11f1e2810fac19c553d69a7eb98c3cfd5273e1d301fc1d63ee331aa26"
+      "size_bytes": 22348,
+      "sha256": "bfcbefecb9d9fdd2f9d83f8dd009feb59cdb94b6eab22c216d59c6e82ddd8602"
+    },
+    {
+      "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniProcessCompat.java",
+      "size_bytes": 996,
+      "sha256": "1994b0e70de35b737c9c57d6900b759b43ad0229dddeb95c4700bf55b429ac43"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniRootExecutor.java",
-      "size_bytes": 6356,
-      "sha256": "76a97dc6321d803fbf193f641235e5352516273f4a0de4c2acf93847dff9a394"
+      "size_bytes": 6311,
+      "sha256": "5317173505b9dd0eee9f2f44b581e48f797f6fabfaefaca0d75ba544b1d04c48"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/HanniToastReceiver.java",
@@ -142,8 +147,8 @@
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/MainActivity.java",
-      "size_bytes": 7523,
-      "sha256": "40b33653e7dea532bfeab3d5bec2e5565033a411798359da290ad7bd955e8298"
+      "size_bytes": 7533,
+      "sha256": "874d6773d5e37337f6ba562964a54e715a8fee4936f8469c7738bb4d6f3bf790"
     },
     {
       "path": "AndroidProject/app/src/main/java/com/hannibomb/manager/data/HanniManagerRepository.kt",
@@ -602,8 +607,8 @@
     },
     {
       "path": "tools/test_azenith_manager_architecture.sh",
-      "size_bytes": 5693,
-      "sha256": "a8ea278894a2e6ee7d59661ca9dd76a5cc72724ce0c4727bdb8a7902b15c3479"
+      "size_bytes": 5707,
+      "sha256": "c472f3d09d5a8f22bd3ff623ba06be6b4cff116d5bfd4b5d4df7a25e07f52260"
     },
     {
       "path": "tools/test_azenith_per_app_policy.sh",
@@ -727,8 +732,8 @@
     },
     {
       "path": "tools/test_notification_off_backlog.sh",
-      "size_bytes": 2595,
-      "sha256": "8d722995b5d753221b47c7fc864167e59b86992728e4b0a4facfbb74f0b9339e"
+      "size_bytes": 2684,
+      "sha256": "7e368a6972919fd4e39d0a07454892fd1d36c4fdddbad152649b763c441c94eb"
     },
     {
       "path": "tools/test_notification_off_remove_bridge.sh",
@@ -782,8 +787,8 @@
     },
     {
       "path": "tools/test_root_bridge_backpressure.sh",
-      "size_bytes": 1524,
-      "sha256": "041584de276ed4b3e07ec075eda3e7ccf9846e78da904ccedf7db6fcfc86dfec"
+      "size_bytes": 1538,
+      "sha256": "a2f254e9b53a42a45bdb9d72a4e5d21ed1125ecc8318d40f0fe90d02bcec3876"
     },
     {
       "path": "tools/test_runtime_supervisor.sh",
@@ -832,8 +837,8 @@
     },
     {
       "path": "tools/validate_manager_module_sync.py",
-      "size_bytes": 42670,
-      "sha256": "36e86c172b3d861fab034169ca64935a9ebde0d6d73bed23d23376c7b244c0ce"
+      "size_bytes": 43259,
+      "sha256": "ff38278fc9f63a6ebc04f4c3b655a334888d757ee1240c1c6ea941f33cf89b6e"
     },
     {
       "path": "tools/validate_release_signing.py",

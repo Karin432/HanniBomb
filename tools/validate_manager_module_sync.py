@@ -90,10 +90,21 @@ missing_js = sorted(js_methods - java_methods)
 if missing_js:
     fail("WebView native methods missing from HanniNativeBridge: " + ", ".join(missing_js))
 
-for file in ["HanniNativeBridge.java", "HanniNotificationRelayService.java"]:
-    body = (NATIVE / file).read_text()
-    if "HanniModuleContract.ROOT_BRIDGE" not in body or "ROOT_BRIDGE_UPDATE" not in body:
-        fail(f"{file} does not use active/update RootBridge paths from shared contract")
+executor = (NATIVE / "HanniRootExecutor.java").read_text()
+relay = (NATIVE / "HanniNotificationRelayService.java").read_text()
+bridge = (NATIVE / "HanniNativeBridge.java").read_text()
+
+if "HanniRootExecutor.execute(" not in bridge:
+    fail("HanniNativeBridge does not delegate to shared RootBridge executor")
+
+for file, body in [
+    ("HanniRootExecutor.java", executor),
+    ("HanniNotificationRelayService.java", relay),
+]:
+    if "HanniModuleContract.ROOT_BRIDGE" not in body:
+        fail(f"{file} missing active RootBridge path")
+    if "HanniModuleContract.ROOT_BRIDGE_UPDATE" not in body:
+        fail(f"{file} missing update RootBridge path")
 
 if "MODULE_VERSION_CODE" not in root_bridge or "MODULE_STATE" not in root_bridge:
     fail("RootBridge status does not export module version/state")
@@ -106,9 +117,14 @@ if "STATUS_AUTO_REFRESH_MS=15000" not in html or "startAutomaticStatusRefresh()"
     fail("WebUI does not refresh live status automatically while visible")
 if "window.hanniRefreshStatusNow=requestImmediateStatusRefresh" not in html or "requestImmediateStatusRefresh();" not in html:
     fail("WebUI does not expose an immediate latest-status refresh action")
-main_activity = (NATIVE / "MainActivity.java").read_text()
-if "requestLatestWebStatus(webView);" not in main_activity or "requestLatestWebStatus(view);" not in main_activity:
-    fail("Manager resume/page completion does not request immediate live status")
+compose_app = (NATIVE / "ui/HanniManagerApp.kt").read_text()
+view_model = (NATIVE / "ui/HanniManagerViewModel.kt").read_text()
+if "Lifecycle.Event.ON_RESUME) vm.refresh()" not in compose_app:
+    fail("Native Manager does not refresh live status on resume")
+if "LaunchedEffect(Unit) { vm.refresh() }" not in compose_app:
+    fail("Native Manager does not request initial live status")
+if "fun refresh()" not in view_model:
+    fail("Native Manager ViewModel has no live refresh operation")
 if "statusRefreshQueuedImmediate?0:fallbackDelay" not in html:
     fail("in-flight status refresh does not prioritize queued immediate refreshes")
 if "manager-notification-discard" not in html or "managerNotificationSessionPrepared" not in html:
