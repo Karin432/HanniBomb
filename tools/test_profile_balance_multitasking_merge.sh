@@ -7,7 +7,10 @@ cp "$ROOT/KernelSUModuleSource/"*.sh "$TMP/module/"
 cp "$ROOT/KernelSUModuleSource/config.conf" "$TMP/module/config.conf"
 : > "$TMP/data/ai_battery_guard.latch"
 : > "$TMP/data/ai_thermal_guard.latch"
-cleanup(){ rm -rf "$TMP"; }
+cleanup() {
+  wait || :
+  rm -rf "$TMP"
+}
 trap cleanup EXIT HUP INT TERM
 export HANNIBOMB_TEST_MODE=1 HANNIBOMB_MODDIR="$TMP/module" HANNIBOMB_DATA_DIR="$TMP/data"
 . "$ROOT/KernelSUModuleSource/common.sh"
